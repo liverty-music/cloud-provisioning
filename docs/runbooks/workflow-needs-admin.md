@@ -74,14 +74,19 @@ closes.
 - **Fork from a step**, for `ERROR`, or when a completed step must run again (it
   recorded a wrong result). The fork is a new workflow with a new id that reuses
   the steps before `N` and runs from `N`; `N` is the `function_id` of the first
-  step to run again, usually the failed one. The original stays reported until
-  you delete it. The command prints the fork's `workflow_id`, which does not
-  contain the business key of the original: note it. Should the fork end in an
-  error too, it is reported under that new id, and every later `steps`, `fork`
-  or `delete` names it.
+  step to run again, usually the failed one.
 
   ```bash
   kubectl exec deploy/workflow-worker -n backend -- /worker workflow fork <workflow_id> -step <N>
+  ```
+
+  The command prints the fork's `workflow_id`, which does not contain the
+  business key of the original: `workflow list` shows the original's id as the
+  fork's `forked_from`. Keep the original until the fork shows `SUCCESS` in
+  `workflow list`, then delete it (and any fork of it that failed on the way):
+
+  ```bash
+  kubectl exec deploy/workflow-worker -n backend -- /worker workflow list -status SUCCESS
   kubectl exec deploy/workflow-worker -n backend -- /worker workflow delete <workflow_id>
   ```
 
@@ -180,10 +185,9 @@ has already applied the dispute's outcome.
   refund returns only what the fan has not got back), then delete the workflow.
 - **The Settlement stayed Releasing for 12 hours**: first resolve its release
   ([below](#a-release-that-left-its-settlement-releasing)), then `fork` this
-  workflow with `-step 0`, which reads everything again, and delete the original.
+  workflow with `-step 0`, which reads everything again.
 - **The 14-day deadline passed** (`CANCELLED`): fix the cause, then `resume`.
-- **Any other error**: fix the cause, then `fork -step 0` and delete the
-  original. Every step of a settlement is safe to run again.
+- **Any other error**: fix the cause, then `fork -step 0`. Every step of a settlement is safe to run again.
 
 ### Evidence not submitted in time
 
@@ -242,7 +246,7 @@ Releasing Settlement again, and a dispute on its Order waits for it.
 A resale was allocated just before a dispute and completed during it, so Stripe
 refuses the refund to the fan who listed the Ticket. Wait for the dispute to close:
 
-- won: `fork` the workflow from the failed step and delete the original;
+- won: `fork` the workflow from the failed step;
 - lost or accepted: the card issuer already returned the money to that fan;
   delete the workflow.
 

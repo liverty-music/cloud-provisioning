@@ -34,7 +34,8 @@ Two cases, each one workflow per Order, named after the Order:
 
 Find the workflow ids as in [workflow-needs-admin.md](workflow-needs-admin.md),
 section 1 (`workflow_name` is `issue` or `release-card-authorization`, and the
-id ends with the Order id). Then connect read-only (see `cloud-sql-access.md`)
+id ends with the Order id; a fork has a generated id, and its `forked_from` is
+the id it was forked from). Then connect read-only (see `cloud-sql-access.md`)
 and read the Order:
 
 ```sql
@@ -72,17 +73,22 @@ kubectl exec deploy/workflow-worker -n backend -- /worker workflow resume issue:
 ```
 
 `resume` does nothing for an `ERROR` workflow. Fork it from the failed step
-(its `function_id`) and delete the original:
+(its `function_id`):
 
 ```bash
 kubectl exec deploy/workflow-worker -n backend -- /worker workflow fork issue:<order_id> -step <N>
+```
+
+The fork has a new `workflow_id`, which the command prints. Keep the original
+until the fork shows `SUCCESS` in `/worker workflow list`, then delete it:
+
+```bash
 kubectl exec deploy/workflow-worker -n backend -- /worker workflow delete issue:<order_id>
 ```
 
-The fork has a new `workflow_id`, which the command prints and which does not
-contain the Order id: note it. If the fork ends in an error too, it is reported
-under that id; read its steps, fork or delete it by that id (in 2b and 2c as
-well).
+If the fork ends in an error too, it is reported under its own id, and its
+`forked_from` in `workflow list` is the original id, which names the Order.
+Delete it together with the original once the purchase is resolved.
 
 The gauge drops on the next report, within 5 minutes, and the alert closes.
 
