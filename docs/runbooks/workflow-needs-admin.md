@@ -222,19 +222,27 @@ Releasing Settlement again, and a dispute on its Order waits for it.
    else. Never run that payout step again while a transfer exists that no step
    recorded: Stripe forgets the idempotency key after 24 hours, and the
    Organizer would be paid twice.
-3. Resolve it. "Run it again" means `fork` from the failed step for an `ERROR`
-   release, and `resume` for a `CANCELLED` one.
+3. Resolve it, looking at every split together. "Run it again" means `fork`
+   from the first split's payout step that has no recorded id (or the recording
+   step when every split has one) for an `ERROR` release, and `resume` for a
+   `CANCELLED` one. A release run again reuses the recorded payouts.
    - **Every split was paid and its id recorded** (the recording failed): run it
      again.
-   - **No transfer exists**: fix the cause, then either run it again, or return
-     the Settlement to Held so a later sweep claims it again:
+   - **No split has a transfer**, recorded or found in the Dashboard: fix the
+     cause, then either run it again, or return the Settlement to Held so a
+     later sweep claims it again:
 
      ```sql
      UPDATE app.settlements SET status = 1, release_claim = NULL
      WHERE id = '<settlement>' AND status = 4 AND release_claim = '<claim>';
      ```
 
-   - **A transfer exists that no step recorded**: record the release:
+   - **Some splits were paid and others were not**, with no transfer the steps
+     missed: fix the cause and run it again. Never return such a Settlement to
+     Held: a new release would pay the paid splits again.
+   - **A transfer exists that no step recorded**, and every other split also has
+     its transfer: record the release, with one `settlement_splits` update per
+     split, so no split is left without its transfer id:
 
      ```sql
      BEGIN;
@@ -245,6 +253,10 @@ Releasing Settlement again, and a dispute on its Order waits for it.
      WHERE id = '<settlement>' AND status = 4 AND release_claim = '<claim>';
      COMMIT;
      ```
+
+     If another split still has no transfer, do not record the release or run it
+     again: pay that split with a transfer from the Dashboard first, then record
+     all of them.
 
    The writes need the [break-glass login](cloud-sql-access.md#break-glass-login-as-postgres).
    Check that each `UPDATE` reports 1 row.
