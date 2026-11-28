@@ -618,7 +618,75 @@ jsonPayload.reason=~"TransientErr|BackoffLimitExceeded"`,
 							'- `status`: ERROR, MAX_RECOVERY_ATTEMPTS_EXCEEDED or CANCELLED',
 							'',
 							'### Triage',
-							'Follow docs/runbooks/workflow-needs-admin.md: find the workflow ids in the "workflow needs an admin" log lines, read its steps with `/worker workflow steps <id>`, then `resume`, `fork -step N`, or handle it by hand and `delete`.',
+							'Follow docs/runbooks/workflow-needs-admin.md: find the workflow ids in the "workflow needs an admin" log lines, read its steps with `/worker workflow steps <id>`, then `fork -step N` (`ERROR`) or `resume` (the other statuses), or handle it by hand and `delete`.',
+						].join('\n'),
+						mimeType: 'text/markdown',
+					},
+				},
+				{ parent: this },
+			),
+		)
+
+		// Dispute Opened Alert (contest-disputes-and-serialize-payouts, design
+		// Decision 10).
+		//
+		// The workflow worker logs every opened or escalated dispute once, at
+		// WARNING, with the answer it chose. Each one notifies an admin, so that
+		// a concentration of disputes on one Organizer or sale is seen early.
+		// The extracted labels keep the alerts of different disputes (and of an
+		// inquiry and its escalation) apart. Cloud Monitoring opens at most 2 new
+		// alerts a minute and 20 a day for one log-based policy, far above the
+		// current dispute volume.
+		this.alertPolicies.push(
+			new gcp.monitoring.AlertPolicy(
+				'alert-dispute-opened',
+				{
+					displayName: 'Dispute Opened',
+					project: projectId,
+					combiner: 'OR',
+					conditions: [
+						{
+							displayName:
+								'A cardholder opened or escalated a dispute',
+							conditionMatchedLog: {
+								filter: pulumi.interpolate`resource.type="k8s_container"
+resource.labels.project_id="${projectId}"
+resource.labels.location="${clusterLocation}"
+resource.labels.cluster_name="${clusterName}"
+resource.labels.namespace_name="backend"
+jsonPayload.msg="dispute opened"`,
+								labelExtractors: {
+									provider_dispute_id:
+										'EXTRACT(jsonPayload.provider_dispute_id)',
+									inquiry: 'EXTRACT(jsonPayload.inquiry)',
+									order_id: 'EXTRACT(jsonPayload.order_id)',
+									organizer_id:
+										'EXTRACT(jsonPayload.organizer_id)',
+									reason: 'EXTRACT(jsonPayload.reason)',
+									answer: 'EXTRACT(jsonPayload.answer)',
+								},
+							},
+						},
+					],
+					alertStrategy: {
+						// Required on log-based policies; 5 minutes is the shortest
+						// interval between notifications of one open alert.
+						notificationRateLimit: {
+							period: '300s',
+						},
+						autoClose: '3600s', // 1 hour
+					},
+					notificationChannels,
+					documentation: {
+						content: [
+							'## Dispute Opened Alert',
+							'',
+							'A cardholder opened a dispute, or an inquiry escalated to a chargeback. The platform answers it on its own: `contest` submits the evidence later, `accept` concedes it.',
+							'',
+							'### Alert Labels',
+							'- `answer`: contest, accept or review. A `review` also raises Workflow Needs Admin and must be answered in the Stripe Dashboard before the evidence is due.',
+							'- `reason`, `inquiry`: what the cardholder claims, and whether money was withdrawn yet',
+							'- `provider_dispute_id`, `order_id`, `organizer_id`: look up the dispute in the Stripe Dashboard; watch for several disputes on one Organizer or one sale',
 						].join('\n'),
 						mimeType: 'text/markdown',
 					},
