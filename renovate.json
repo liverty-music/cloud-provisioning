@@ -22,7 +22,7 @@
       "allowedVersions": "<19"
     },
     {
-      "description": "An `image:` without a tag in our manifests is a placeholder that kustomize `images:` replaces with our own image (`server`, `consumer`, `fan-web`). The kubernetes manager reads it as a Docker Hub image of that name, so digest pinning would point the placeholder at a stranger's image. Every third-party image carries a tag (scripts/check-image-pins.ts).",
+      "description": "An `image:` without a tag in our manifests is a placeholder that kustomize `images:` replaces with our own image (`server`, `consumer`, `fan-web`). The kubernetes manager reads it as a Docker Hub image of that name, so digest pinning would point the placeholder at a stranger's image. scripts/check-image-pins.ts fails on any other image without a digest, so an untagged third-party image cannot slip through this rule.",
       "matchManagers": [
         "kubernetes"
       ],
