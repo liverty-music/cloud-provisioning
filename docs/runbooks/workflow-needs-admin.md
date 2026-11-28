@@ -92,6 +92,148 @@ closes.
   kubectl exec deploy/workflow-worker -n backend -- /worker workflow delete <workflow_id>
   ```
 
+## Disputes and payouts
+
+These cases come from OpenSpec change `contest-disputes-and-serialize-payouts`.
+A dispute notifies the admin twice over: every opened or escalated dispute
+raises **Dispute Opened** (the log line `dispute opened`, with the answer the
+platform chose), and the cases below also raise **Workflow Needs Admin**
+because their workflow ends with an error. `<dispute>` is Stripe's dispute id
+(`du_...`), `<due>` the evidence due time, `<claim>` a release claim.
+
+| Workflow id | Case |
+|---|---|
+| `dispute-review:<dispute>:<due>` | [A dispute to review](#a-dispute-to-review) |
+| `dispute-settle:<dispute>:lost` or `:won` | [A settlement of a dispute that needs an admin](#a-settlement-of-a-dispute-that-needs-an-admin) |
+| `dispute-evidence:<dispute>:<due>` or `...:review` | [Evidence not submitted in time](#evidence-not-submitted-in-time) |
+| `release:<claim>` | [A release that left its Settlement Releasing](#a-release-that-left-its-settlement-releasing) |
+| `refund-sold:<listing>` | [A resale refund refused on a disputed charge](#a-resale-refund-refused-on-a-disputed-charge) |
+
+Inspect a case with the read-only commands of sections 1 and 2, the dispute in
+the Stripe Dashboard (search for `<dispute>`), and the database through the
+[read-only login](cloud-sql-access.md):
+
+```sql
+SELECT d.provider_dispute_id, d.order_id, d.inquiry, d.reason, d.amount,
+       d.status, d.evidence_due_time, d.evidence_submit_time, d.settle_time,
+       o.status AS order_status, s.id AS settlement_id,
+       s.status AS settlement_status, s.release_claim
+FROM app.disputes d
+JOIN app.orders o ON o.id = d.order_id
+LEFT JOIN app.settlements s ON s.order_id = d.order_id
+WHERE d.provider_dispute_id = '<dispute>';
+```
+
+Dispute `status`: 1 Open, 2 Contested, 3 Accepted, 4 Won, 5 Lost. Settlement
+`status`: 1 Held, 2 Released, 3 Reversed, 4 Releasing.
+
+Never reverse a transfer in the Stripe Dashboard for a dispute: the platform
+claws the Organizer's share back on its own, and a Dashboard reversal carries no
+claw-back key, so the same money would be taken twice.
+
+### A dispute to review
+
+The records cannot settle the claim: a duplicate, not-as-described or
+card-network-rule claim, or any claim on a concert at which no Ticket was
+admitted within 24 hours of its start (the Organizer may not have scanned, or
+the concert may not have taken place). Without an answer by 48 hours before the
+due time, the platform contests it.
+
+1. Find out what happened (the Order, other Orders of the same fan, the
+   Organizer).
+2. Answer it in the Stripe Dashboard before `<due>`:
+   - to contest, submit evidence, or do nothing and let the platform submit
+     its own;
+   - to concede a **chargeback**, accept the dispute. The platform settles it
+     when Stripe closes it;
+   - for an **inquiry** (`inquiry = true`), do **not** refund the payment in
+     the Dashboard. The platform would not record that refund: the Order would
+     stay Paid, its Tickets valid and its payout due. Concede it only after it
+     escalates to a chargeback, which is reviewed again.
+3. Delete the workflow.
+
+### A settlement of a dispute that needs an admin
+
+Read the error of the failed step. In every case but the last two, the platform
+has already applied the dispute's outcome.
+
+- **The fan was paid twice** (a partial or whole dispute lost on an Order
+  already refunded for a 中止): the money cannot be taken back from the
+  cardholder. Contact the fan if the amount is worth it, then delete the
+  workflow.
+- **Late win** (`:won` on a Dispute recorded Lost): the money was clawed back
+  from the Organizer and the Order refunded, and Stripe has now returned the
+  disputed amount to the platform. Pay the Organizer the clawed-back amount with
+  a transfer from the Stripe Dashboard to the Organizer's connected account,
+  record it in the support ticket, then delete the workflow.
+- **A cancellation refund is owed after a win**, or **after a partial dispute on
+  a cancelled Event**: the refund was refused while the Order was disputed. Open
+  the Event's concert in the admin console and refund its Orders (the admin
+  refund returns only what the fan has not got back), then delete the workflow.
+- **The Settlement stayed Releasing for 12 hours**: first resolve its release
+  ([below](#a-release-that-left-its-settlement-releasing)), then `resume` this
+  workflow.
+- **The 14-day deadline passed, or any other error**: fix the cause, then
+  `resume`.
+
+### Evidence not submitted in time
+
+1. Open the dispute in the Dashboard. While it still awaits a response, submit
+   the evidence there, or fix the cause and `resume` the workflow.
+2. Once the due time has passed, Stripe closes the dispute and the platform
+   settles it; delete the workflow.
+
+### A release that left its Settlement Releasing
+
+A release stops without retrying when Stripe leaves a payout's outcome unknown,
+fails after a split was paid, or keeps failing for 12 hours. No sweep pays a
+Releasing Settlement again, and a dispute on its Order waits for it.
+
+1. Read the steps. A payout step with a recorded transfer id (`tr_...`) was
+   paid.
+2. When a payout step has **no** recorded id, search the Stripe Dashboard for
+   the transfer (the payment's page lists its transfers) before doing anything
+   else. Do not `resume` while a transfer exists that no step recorded: Stripe
+   forgets the idempotency key after 24 hours, and the Organizer would be paid
+   twice.
+3. Resolve it:
+   - **Every split was paid and its id recorded** (the recording failed):
+     `resume`.
+   - **No transfer exists**: fix the cause, then either `resume`, or return the
+     Settlement to Held so a later sweep claims it again:
+
+     ```sql
+     UPDATE app.settlements SET status = 1, release_claim = NULL
+     WHERE id = '<settlement>' AND status = 4 AND release_claim = '<claim>';
+     ```
+
+   - **A transfer exists that no step recorded**: record the release:
+
+     ```sql
+     BEGIN;
+     UPDATE app.settlement_splits SET provider_payout_id = '<tr_...>'
+     WHERE settlement_id = '<settlement>' AND payee_organizer_id = '<organizer>';
+     UPDATE app.settlements
+     SET status = 2, provider_charge_id = '<ch_...>', release_time = '<transfer creation time>'
+     WHERE id = '<settlement>' AND status = 4 AND release_claim = '<claim>';
+     COMMIT;
+     ```
+
+   The writes need the [break-glass login](cloud-sql-access.md#break-glass-login-as-postgres).
+   Check that each `UPDATE` reports 1 row.
+4. After returning the Settlement to Held or recording it, delete the workflow.
+   In this order: each sweep restarts `release:<claim>` for a Settlement that is
+   still Releasing.
+
+### A resale refund refused on a disputed charge
+
+A resale was allocated just before a dispute and completed during it, so Stripe
+refuses the refund to the fan who listed the Ticket. Wait for the dispute to close:
+
+- won: `resume` the workflow;
+- lost or accepted: the card issuer already returned the money to that fan;
+  delete the workflow.
+
 ## Background
 
 OpenSpec change `introduce-durable-workflows` (capability
