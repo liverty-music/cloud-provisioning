@@ -59,15 +59,24 @@ and search Cloud Logging for `jsonPayload.workflow_id="<workflow_id>"` to see
 why it stopped (for example the event's series has no Organizer, or the
 Organizer row is missing).
 
-## 2a. Charged but not issued: fix the cause, then resume
+## 2a. Charged but not issued: fix the cause, then run it again
 
-Fix what makes issuance fail (the Organizer, the event's series). Then resume
-the workflow; it runs on from its last completed step without charging again,
+Fix what makes issuance fail (the Organizer, the event's series). Then run the
+workflow again; it runs on from its completed steps without charging again,
 issues the Order, its Tickets and its Settlement, and the fan receives the
-confirmation email:
+confirmation email. A `CANCELLED` or `MAX_RECOVERY_ATTEMPTS_EXCEEDED` workflow
+is resumed:
 
 ```bash
 kubectl exec deploy/workflow-worker -n backend -- /worker workflow resume issue:<order_id>
+```
+
+`resume` does nothing for an `ERROR` workflow. Fork it from the failed step
+(its `function_id`) and delete the original:
+
+```bash
+kubectl exec deploy/workflow-worker -n backend -- /worker workflow fork issue:<order_id> -step <N>
+kubectl exec deploy/workflow-worker -n backend -- /worker workflow delete issue:<order_id>
 ```
 
 The gauge drops on the next report, within 5 minutes, and the alert closes.
@@ -100,9 +109,10 @@ the same in the Stripe dashboard:
   PaymentIntent in full in the Stripe dashboard. The tickets were already
   returned to the sale.
 - **It is still an uncaptured hold** (the release failed for another reason).
-  A refund is not possible. Fix the cause and resume the release
-  (`/worker workflow resume release:<order_id>`), or cancel the PaymentIntent in
-  the Stripe dashboard, so the hold is gone from the fan's card.
+  A refund is not possible. Fix the cause and run the release again (`fork` from
+  the failed step for `ERROR`, `resume` otherwise, as in 2a), or cancel the
+  PaymentIntent in the Stripe dashboard, so the hold is gone from the fan's
+  card.
 
 Record it in the support ticket, then delete the workflow's record, only after
 the money or the hold is gone:

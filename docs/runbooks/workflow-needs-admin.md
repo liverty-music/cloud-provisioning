@@ -111,7 +111,7 @@ because their workflow ends with an error. `<dispute>` is Stripe's dispute id
 | `dispute-review:<dispute>:<due>` | [A dispute to review](#a-dispute-to-review) |
 | `dispute-settle:<dispute>:lost` or `:won` | [A settlement of a dispute that needs an admin](#a-settlement-of-a-dispute-that-needs-an-admin) |
 | `dispute-evidence:<dispute>:<due>` or `...:review` | [Evidence not submitted in time](#evidence-not-submitted-in-time) |
-| `release:<claim>` | [A release that left its Settlement Releasing](#a-release-that-left-its-settlement-releasing) |
+| `release:<claim>` | [A release that left its Settlement Releasing](#a-release-that-left-its-settlement-releasing) (the workflow `release:<order_id>` named `release-card-authorization` is [a purchase case](checkout-needs-operator.md)) |
 | `refund-sold:<listing>` | [A resale refund refused on a disputed charge](#a-resale-refund-refused-on-a-disputed-charge) |
 
 Inspect a case with the read-only commands of sections 1 and 2, the dispute in
