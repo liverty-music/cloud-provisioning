@@ -225,7 +225,7 @@ its key:
    with "cannot drop the currently open database"), and (b) lacks
    `CREATEDB` and ownership of the existing DB. Authenticate as the
    built-in `postgres` superuser instead — same approach as
-   [`k8s/namespaces/zitadel/base/job-grant-db.yaml`](../../k8s/namespaces/zitadel/base/job-grant-db.yaml).
+   [`k8s/namespaces/zitadel/overlays/<env>/job-grant-db.yaml`](../../k8s/namespaces/zitadel/overlays/prod/job-grant-db.yaml).
 
    Use the ephemeral `db-proxy` Pod (no `--auto-iam-authn`) from
    [`cloud-sql-access.md`](cloud-sql-access.md#break-glass-login-as-postgres)

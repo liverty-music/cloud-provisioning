@@ -36,7 +36,7 @@ spec:
       initContainers:
       - name: cloud-sql-proxy
         restartPolicy: Always
-        image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2
+        image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2@sha256:c01857183fd88d7f4366500f8f89e79206d5dba596d1b4eada8974082c162000
         args:
         - --psc
         - --port=5432
@@ -60,7 +60,7 @@ spec:
           runAsUser: 65532
       containers:
       - name: psql
-        image: postgres:17-alpine
+        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
         command:
         - /bin/sh
         - -c
