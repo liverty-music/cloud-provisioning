@@ -113,7 +113,7 @@ spec:
             # not found` before this fix.
             # The :1.32 tag matches the cluster control-plane minor.
             # Updates are a one-line bump in this file when the cluster bumps.
-            image: bitnamilegacy/kubectl:1.32
+            image: bitnamilegacy/kubectl:1.32@sha256:9524faf8e3cefb47fa28244a5d15f95ec21a73d963273798e593e61f80712333
             command:
             - kubectl
             args:

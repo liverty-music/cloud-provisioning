@@ -12,6 +12,29 @@
   ],
   "packageRules": [
     {
+      "description": "PostgreSQL images stay on the major of the Cloud SQL instance (POSTGRES_18); raise this with the Cloud SQL major upgrade.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "allowedVersions": "<19"
+    },
+    {
+      "description": "An `image:` without a tag in our manifests is a placeholder that kustomize `images:` replaces with our own image (`server`, `consumer`, `fan-web`). The kubernetes manager reads it as a Docker Hub image of that name, so digest pinning would point the placeholder at a stranger's image. Every third-party image carries a tag (scripts/check-image-pins.ts).",
+      "matchManagers": [
+        "kubernetes"
+      ],
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchJsonata": [
+        "$not($exists(currentValue))"
+      ],
+      "enabled": false
+    },
+    {
       "description": "NEVER automerge a Pulumi provider, at any version increment, and keep them in one pull request. AUTOMERGE: not pending a gate signal — there is none to wait for, and deliberately will not be. Producing the preview that would justify one means installing and EXECUTING the proposed package with ESC-resolved production credentials, which is why the Pulumi Cloud trigger `paths` exclude dependency manifests (see src/pulumi-cloud/deployment-settings.ts and design D6). A reviewer merges these after running `pulumi preview` themselves. GROUPING: this is NOISE REDUCTION, not a coupling claim. Measured — every provider requires `@pulumi/pulumi` with a lower bound only (`^3.142.0` against the `^3.234.0` in use) and none depends on another, so upgrading one alone builds fine and this group may be split at any time. It exists because `group:pulumi` turned out NOT to group them (six separate pull requests on the first Renovate run) and because every one of them is reviewed by hand, so six is six times the opening and closing.",
       "matchPackageNames": [
         "@pulumi/**",
@@ -73,6 +96,11 @@
       "enabled": false
     }
   ],
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/^k8s/.+\\.yaml$/"
+    ]
+  },
   "customManagers": [
     {
       "description": "The OTEL `service.version` resource attribute in the Zitadel values restates the API image tag. No built-in manager reads an env value, so this regex binds it to the same dependency, and the `zitadel server` group moves it with the image.",
