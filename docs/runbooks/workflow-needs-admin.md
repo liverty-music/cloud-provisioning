@@ -14,7 +14,7 @@ schedule removes only workflows that ended successfully.
 
 | `status` | What happened | Usual action |
 |---|---|---|
-| `ERROR` | A step failed with an error nobody planned for (not `Unavailable` or `DeadlineExceeded`, which are retried), or the workflow returned one. | Fix the cause, then `resume` |
+| `ERROR` | A step failed with an error nobody planned for (not `Unavailable` or `DeadlineExceeded`, which are retried), or the workflow returned one. | Fix the cause, then `fork` from the failed step |
 | `MAX_RECOVERY_ATTEMPTS_EXCEEDED` | The worker stopped while running it more than 100 times, usually because the workflow crashes or overruns the worker's memory. | Fix the crash, then `resume` |
 | `CANCELLED` | It passed the deadline its starter gave it, still retrying a step that stayed `Unavailable`. | Decide whether the work still matters: `resume` (it runs on without a deadline), `fork`, or handle by hand and `delete` |
 
@@ -61,18 +61,21 @@ full error.
 Pick one. The gauge drops on the next report, within 5 minutes, and the alert
 closes.
 
-- **Resume**, once the cause is fixed (a missing row, a bad configuration, a
-  deployed fix). The workflow runs again under the same id from its last
-  completed step; completed steps are not repeated.
+- **Resume**, for `CANCELLED` and `MAX_RECOVERY_ATTEMPTS_EXCEEDED`, once the
+  cause is fixed (a missing row, a bad configuration, a deployed fix). The
+  workflow runs again under the same id from its last completed step; completed
+  steps are not repeated. It does nothing to a workflow in `ERROR`, although the
+  command reports no failure.
 
   ```bash
   kubectl exec deploy/workflow-worker -n backend -- /worker workflow resume <workflow_id>
   ```
 
-- **Fork from a step**, when a completed step must run again (it recorded a
-  wrong result). The fork is a new workflow with a new id that reuses the steps
-  before `N` and runs from `N`; the original stays reported until you delete
-  it.
+- **Fork from a step**, for `ERROR`, or when a completed step must run again (it
+  recorded a wrong result). The fork is a new workflow with a new id that reuses
+  the steps before `N` and runs from `N`; `N` is the `function_id` of the first
+  step to run again, usually the failed one. The original stays reported until
+  you delete it.
 
   ```bash
   kubectl exec deploy/workflow-worker -n backend -- /worker workflow fork <workflow_id> -step <N>
@@ -81,7 +84,9 @@ closes.
 
   A step that calls an external system uses an idempotency key named after
   the business operation (for example `refund:<order>`), so running it again
-  does not repeat the effect at the provider.
+  does not repeat the effect at the provider. A provider forgets a key after 24
+  hours (Stripe) and replays a stored failure before then, so check the provider
+  before running such a step again.
 
 - **Handle by hand and delete**, when the work must not complete (the concert
   was cancelled, the fan already got a refund). Do the business action first
@@ -171,15 +176,17 @@ has already applied the dispute's outcome.
   the Event's concert in the admin console and refund its Orders (the admin
   refund returns only what the fan has not got back), then delete the workflow.
 - **The Settlement stayed Releasing for 12 hours**: first resolve its release
-  ([below](#a-release-that-left-its-settlement-releasing)), then `resume` this
-  workflow.
-- **The 14-day deadline passed, or any other error**: fix the cause, then
-  `resume`.
+  ([below](#a-release-that-left-its-settlement-releasing)), then `fork` this
+  workflow with `-step 0`, which reads everything again, and delete the original.
+- **The 14-day deadline passed** (`CANCELLED`): fix the cause, then `resume`.
+- **Any other error**: fix the cause, then `fork -step 0` and delete the
+  original. Every step of a settlement is safe to run again.
 
 ### Evidence not submitted in time
 
 1. Open the dispute in the Dashboard. While it still awaits a response, submit
-   the evidence there, or fix the cause and `resume` the workflow.
+   the evidence there, or fix the cause and `fork` the workflow from the failed
+   step (`resume` if it is `CANCELLED`).
 2. Once the due time has passed, Stripe closes the dispute and the platform
    settles it; delete the workflow.
 
@@ -193,14 +200,15 @@ Releasing Settlement again, and a dispute on its Order waits for it.
    paid.
 2. When a payout step has **no** recorded id, search the Stripe Dashboard for
    the transfer (the payment's page lists its transfers) before doing anything
-   else. Do not `resume` while a transfer exists that no step recorded: Stripe
-   forgets the idempotency key after 24 hours, and the Organizer would be paid
-   twice.
-3. Resolve it:
-   - **Every split was paid and its id recorded** (the recording failed):
-     `resume`.
-   - **No transfer exists**: fix the cause, then either `resume`, or return the
-     Settlement to Held so a later sweep claims it again:
+   else. Never run that payout step again while a transfer exists that no step
+   recorded: Stripe forgets the idempotency key after 24 hours, and the
+   Organizer would be paid twice.
+3. Resolve it. "Run it again" means `fork` from the failed step for an `ERROR`
+   release, and `resume` for a `CANCELLED` one.
+   - **Every split was paid and its id recorded** (the recording failed): run it
+     again.
+   - **No transfer exists**: fix the cause, then either run it again, or return
+     the Settlement to Held so a later sweep claims it again:
 
      ```sql
      UPDATE app.settlements SET status = 1, release_claim = NULL
@@ -221,16 +229,17 @@ Releasing Settlement again, and a dispute on its Order waits for it.
 
    The writes need the [break-glass login](cloud-sql-access.md#break-glass-login-as-postgres).
    Check that each `UPDATE` reports 1 row.
-4. After returning the Settlement to Held or recording it, delete the workflow.
-   In this order: each sweep restarts `release:<claim>` for a Settlement that is
-   still Releasing.
+4. Delete the failed `release:<claim>` workflow only once the Settlement is no
+   longer Releasing (returned to Held, recorded, or Released by the fork): each
+   sweep starts `release:<claim>` anew for a Settlement that is still Releasing,
+   and a new run pays again.
 
 ### A resale refund refused on a disputed charge
 
 A resale was allocated just before a dispute and completed during it, so Stripe
 refuses the refund to the fan who listed the Ticket. Wait for the dispute to close:
 
-- won: `resume` the workflow;
+- won: `fork` the workflow from the failed step and delete the original;
 - lost or accepted: the card issuer already returned the money to that fan;
   delete the workflow.
 
