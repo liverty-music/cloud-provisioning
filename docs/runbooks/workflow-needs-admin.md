@@ -75,7 +75,10 @@ closes.
   recorded a wrong result). The fork is a new workflow with a new id that reuses
   the steps before `N` and runs from `N`; `N` is the `function_id` of the first
   step to run again, usually the failed one. The original stays reported until
-  you delete it.
+  you delete it. The command prints the fork's `workflow_id`, which does not
+  contain the business key of the original: note it. Should the fork end in an
+  error too, it is reported under that new id, and every later `steps`, `fork`
+  or `delete` names it.
 
   ```bash
   kubectl exec deploy/workflow-worker -n backend -- /worker workflow fork <workflow_id> -step <N>

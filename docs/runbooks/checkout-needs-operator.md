@@ -79,6 +79,11 @@ kubectl exec deploy/workflow-worker -n backend -- /worker workflow fork issue:<o
 kubectl exec deploy/workflow-worker -n backend -- /worker workflow delete issue:<order_id>
 ```
 
+The fork has a new `workflow_id`, which the command prints and which does not
+contain the Order id: note it. If the fork ends in an error too, it is reported
+under that id; read its steps, fork or delete it by that id (in 2b and 2c as
+well).
+
 The gauge drops on the next report, within 5 minutes, and the alert closes.
 
 ## 2b. When it cannot be issued: refund by hand
