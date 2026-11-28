@@ -8,8 +8,8 @@ A durable workflow ended in a state that no retry will leave. The workflow
 worker (Deployment `workflow-worker`, namespace `backend`) counts these every 5
 minutes into the gauge and logs each one once. The alert notifies when it
 opens and again every 24 hours while it is open. It stays open until the
-gauge returns to 0, that is until every such workflow is resumed, forked or
-deleted. Nothing deletes them on its own: the daily `delete-old-workflows`
+gauge returns to 0, that is until every such workflow is resumed or deleted
+(forking one leaves the original in place). Nothing deletes them on its own: the daily `delete-old-workflows`
 schedule removes only workflows that ended successfully.
 
 | `status` | What happened | Usual action |
@@ -81,12 +81,19 @@ closes.
   ```
 
   The command prints the fork's `workflow_id`, which does not contain the
-  business key of the original: `workflow list` shows the original's id as the
-  fork's `forked_from`. Keep the original until the fork shows `SUCCESS` in
-  `workflow list`, then delete it (and any fork of it that failed on the way):
+  business key of the original; the original's id is the fork's `forked_from`.
+  Keep the original: the fork's work is done only when the fork is `SUCCESS`.
+  Check for its row (the printed id, or `forked_from` equal to the original's
+  id):
 
   ```bash
   kubectl exec deploy/workflow-worker -n backend -- /worker workflow list -status SUCCESS
+  ```
+
+  Only once that row is there, delete the original, and any fork of it that
+  failed on the way:
+
+  ```bash
   kubectl exec deploy/workflow-worker -n backend -- /worker workflow delete <workflow_id>
   ```
 
@@ -185,17 +192,22 @@ has already applied the dispute's outcome.
   refund returns only what the fan has not got back), then delete the workflow.
 - **The Settlement stayed Releasing for 12 hours**: first resolve its release
   ([below](#a-release-that-left-its-settlement-releasing)), then `fork` this
-  workflow with `-step 0`, which reads everything again.
+  workflow with `-step 0`, which reads everything again, and
+  delete the original once the fork is `SUCCESS` ([section 3](#3-resolve-it)).
 - **The 14-day deadline passed** (`CANCELLED`): fix the cause, then `resume`.
-- **Any other error**: fix the cause, then `fork -step 0`. Every step of a settlement is safe to run again.
+- **Any other error**: fix the cause, then `fork -step 0`, and
+  delete the original once the fork is `SUCCESS` ([section 3](#3-resolve-it)). Every
+  step of a settlement is safe to run again.
 
 ### Evidence not submitted in time
 
 1. Open the dispute in the Dashboard. While it still awaits a response, submit
    the evidence there, or fix the cause and `fork` the workflow from the failed
-   step (`resume` if it is `CANCELLED`).
-2. Once the due time has passed, Stripe closes the dispute and the platform
-   settles it; delete the workflow.
+   step (`resume` if it is `CANCELLED`); for a fork,
+   delete the original once the fork is `SUCCESS` ([section 3](#3-resolve-it)).
+2. Once the evidence was submitted in the Dashboard, or the due time has passed
+   (Stripe closes the dispute and the platform settles it), delete the
+   workflow.
 
 ### A release that left its Settlement Releasing
 
@@ -246,7 +258,8 @@ Releasing Settlement again, and a dispute on its Order waits for it.
 A resale was allocated just before a dispute and completed during it, so Stripe
 refuses the refund to the fan who listed the Ticket. Wait for the dispute to close:
 
-- won: `fork` the workflow from the failed step;
+- won: `fork` the workflow from the failed step, and
+  delete the original once the fork is `SUCCESS` ([section 3](#3-resolve-it));
 - lost or accepted: the card issuer already returned the money to that fan;
   delete the workflow.
 
