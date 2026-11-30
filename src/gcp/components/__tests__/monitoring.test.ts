@@ -64,3 +64,140 @@ describe('Dispute Opened alert', () => {
 		)
 	})
 })
+
+type ThresholdCondition = {
+	conditionThreshold: {
+		filter: string
+		aggregations: Array<Record<string, unknown>>
+		comparison: string
+		thresholdValue: number
+		duration: string
+	}
+}
+
+// Builds the component once and returns the inputs of the policy `name`.
+async function policyOf(name: string) {
+	const { MonitoringComponent } = await import('../monitoring.js')
+	const monitoring = new MonitoringComponent(`monitoring-${name}`, {
+		project: {
+			projectId: pulumi.output('liverty-music-prod'),
+		} as never,
+		slackNotificationChannelIds: ['123'],
+		clusterLocation: 'asia-northeast2',
+		clusterName: 'autopilot-cluster-osaka',
+	})
+	await new Promise<void>((resolve) => {
+		pulumi
+			.all(monitoring.alertPolicies.map((policy) => policy.id))
+			.apply(() => resolve())
+	})
+	const policy = alertPolicies.get(name)
+	if (!policy) {
+		throw new Error(`alert policy ${name} was not declared`)
+	}
+	return policy
+}
+
+describe('Container Crash Loop alert', () => {
+	// GKE restarts csi-driver-registrar once on every new node, and Autopilot
+	// adds and removes nodes many times a day, so the group's sum passed the
+	// threshold with no crash. The Monitoring API accepts only a negation of
+	// one restriction, so the exclusion is by container name.
+	it('leaves out csi-driver-registrar and counts every other container', async () => {
+		const policy = await policyOf('alert-container-crash-loop')
+		const condition = (policy.conditions as ThresholdCondition[])[0]
+			.conditionThreshold
+
+		expect(condition.filter).toContain(
+			'AND NOT resource.labels.container_name="csi-driver-registrar"',
+		)
+		expect(condition.filter).not.toContain('NOT (')
+		expect(condition.thresholdValue).toBe(3)
+		expect(condition.aggregations[0]).toMatchObject({
+			alignmentPeriod: '1800s',
+			groupByFields: [
+				'resource.label.namespace_name',
+				'resource.label.container_name',
+			],
+		})
+	})
+})
+
+describe('Cloud SQL connection alerts', () => {
+	it('alerts on the Postgres log line for a refused connection', async () => {
+		const policy = await policyOf(
+			'alert-cloudsql-connection-slots-exhausted',
+		)
+		const conditions = policy.conditions as Array<{
+			conditionMatchedLog: {
+				filter: string
+				labelExtractors: Record<string, string>
+			}
+		}>
+		const log = conditions[0].conditionMatchedLog
+
+		// The instance id uses the stack's own project, as the zitadel panel does.
+		expect(log.filter).toContain(
+			'resource.labels.database_id="liverty-music-prod:postgres-osaka"',
+		)
+		expect(log.filter).toContain(
+			'logName="projects/liverty-music-prod/logs/cloudsql.googleapis.com%2Fpostgres.log"',
+		)
+		expect(log.filter).toContain('textPayload:"remaining connection slots"')
+		expect(Object.keys(log.labelExtractors)).toEqual(['db_user'])
+		// The extractor takes the user name only, not the rest of the line. Both
+		// lines are the shape of prod entries (the user is followed by `,host=`);
+		// the second has a space instead, which must also end the name.
+		const pattern = /REGEXP_EXTRACT\(textPayload, "(.+)"\)/.exec(
+			log.labelExtractors.db_user,
+		)?.[1]
+		expect(pattern).toBeDefined()
+		const regex = new RegExp(pattern ?? '')
+		expect(
+			regex.exec(
+				'2026-11-25 12:00:10.236 UTC [2989137]: [4-1] db=liverty-music,user=backend-app@liverty-music-prod.iam,host=[local] FATAL:  remaining connection slots are reserved',
+			)?.[1],
+		).toBe('backend-app@liverty-music-prod.iam')
+		expect(
+			regex.exec(
+				'db=zitadel,user=zitadel@liverty-music-prod.iam FATAL:  remaining connection slots',
+			)?.[1],
+		).toBe('zitadel@liverty-music-prod.iam')
+		expect(policy).toMatchObject({
+			notificationChannels: [
+				'projects/liverty-music-prod/notificationChannels/123',
+			],
+		})
+		// The recipient is told what to check, not only what happened.
+		const doc = (policy.documentation as { content: string }).content
+		expect(doc).toContain('docs/runbooks/cloud-sql-access.md')
+		expect(doc).toContain('src/gcp/components/postgres.ts')
+	})
+
+	it('warns above 35 of 37 usable backends summed over the databases', async () => {
+		const policy = await policyOf('alert-cloudsql-num-backends')
+		const condition = (policy.conditions as ThresholdCondition[])[0]
+			.conditionThreshold
+
+		expect(condition.filter).toContain(
+			'metric.type="cloudsql.googleapis.com/database/postgresql/num_backends"',
+		)
+		expect(condition.filter).toContain(
+			'resource.labels.database_id="liverty-music-prod:postgres-osaka"',
+		)
+		// Summed over every database (no groupByFields): max_connections limits
+		// the instance, not one database.
+		expect(condition.aggregations).toEqual([
+			{
+				alignmentPeriod: '60s',
+				perSeriesAligner: 'ALIGN_MAX',
+				crossSeriesReducer: 'REDUCE_SUM',
+			},
+		])
+		expect(condition).toMatchObject({
+			comparison: 'COMPARISON_GT',
+			thresholdValue: 35,
+			duration: '60s',
+		})
+	})
+})

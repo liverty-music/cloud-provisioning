@@ -55,6 +55,8 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 	public readonly externalSecretNotReadyAlertPolicy: gcp.monitoring.AlertPolicy
 	public readonly argocdControlPlaneDownAlertPolicy: gcp.monitoring.AlertPolicy
 	public readonly containerCrashLoopAlertPolicy: gcp.monitoring.AlertPolicy
+	public readonly connectionSlotsExhaustedAlertPolicy: gcp.monitoring.AlertPolicy
+	public readonly numBackendsAlertPolicy: gcp.monitoring.AlertPolicy
 	public readonly googleChatChannels: gcp.monitoring.NotificationChannel[]
 	public readonly salesReminderDeliveryMetric: gcp.logging.Metric
 	public readonly webPushDeliveryFailureMetric: gcp.logging.Metric
@@ -1009,6 +1011,18 @@ jsonPayload.msg="dispute opened"`,
 		// across every namespace, so more than 3 in 30 minutes is a real crash
 		// loop, not noise. Grouped by namespace and container so a replaced pod
 		// keeps the same series.
+		//
+		// One container is left out: `csi-driver-registrar`. GKE runs it in the
+		// managed `pdcsi-node`, `gcsfusecsi-node` and `filestore-node`
+		// DaemonSets of `kube-system`, and each of their Pods restarts it once
+		// at start. Autopilot (general profile `no-performance`) adds and
+		// removes nodes many times a day, so the group's sum of one restart per
+		// new node passed 3 with no crash (6 in 30 minutes seen in the week to
+		// 2026-11-30). The Monitoring API accepts negation only on a single
+		// restriction (`NOT (a AND b)` is rejected, and `!=` cannot be mixed
+		// with OR), so the exclusion is by container name alone; in the cluster
+		// that name belongs to those DaemonSets only (checked on 2026-11-30).
+		// Every other container, `kube-system` ones included, still counts.
 		this.containerCrashLoopAlertPolicy = new gcp.monitoring.AlertPolicy(
 			'alert-container-crash-loop',
 			{
@@ -1020,7 +1034,7 @@ jsonPayload.msg="dispute opened"`,
 						displayName:
 							'Container restarted more than 3 times in 30m',
 						conditionThreshold: {
-							filter: pulumi.interpolate`metric.type="kubernetes.io/container/restart_count" AND resource.type="k8s_container" AND resource.labels.project_id="${projectId}" AND resource.labels.location="${clusterLocation}" AND resource.labels.cluster_name="${clusterName}"`,
+							filter: pulumi.interpolate`metric.type="kubernetes.io/container/restart_count" AND resource.type="k8s_container" AND resource.labels.project_id="${projectId}" AND resource.labels.location="${clusterLocation}" AND resource.labels.cluster_name="${clusterName}" AND NOT resource.labels.container_name="csi-driver-registrar"`,
 							aggregations: [
 								{
 									alignmentPeriod: '1800s', // 30-minute window
@@ -1066,6 +1080,142 @@ jsonPayload.msg="dispute opened"`,
 			{ parent: this },
 		)
 		this.alertPolicies.push(this.containerCrashLoopAlertPolicy)
+
+		// Cloud SQL connection exhaustion, from two sides.
+		//
+		// `postgres-osaka` is a db-f1-micro with `max_connections` 40 and 3
+		// reserved for superusers (`postgres.ts`), so 37 connections are usable.
+		// During a rollout an old Pod keeps its pool while the new Pod opens its
+		// own, and the sum can pass 37: Postgres then refuses the next client
+		// with `FATAL: remaining connection slots are reserved for roles with
+		// privileges of the "pg_use_reserved_connections" role` (seen on
+		// 2026-11-25 08:36 and 12:00 UTC, before the flag was raised from 25 to
+		// 40). Nothing alerted on it; the only trace was other alerts later.
+		//
+		// 1. The log line is the ground truth: a client was refused, whatever the
+		//    cause. It fires after the failure.
+		// 2. `num_backends` summed over the databases warns before it: above 35
+		//    leaves 2 of the 37. It is sampled once a minute, so a spike between
+		//    samples can refuse a client without crossing it; the log alert
+		//    catches that case.
+		const cloudSqlInstance = pulumi.interpolate`${projectId}:postgres-osaka`
+		this.connectionSlotsExhaustedAlertPolicy =
+			new gcp.monitoring.AlertPolicy(
+				'alert-cloudsql-connection-slots-exhausted',
+				{
+					displayName: 'Cloud SQL Connection Slots Exhausted',
+					project: projectId,
+					combiner: 'OR',
+					conditions: [
+						{
+							displayName:
+								'Postgres refused a connection: no slots left',
+							conditionMatchedLog: {
+								filter: pulumi.interpolate`resource.type="cloudsql_database"
+resource.labels.database_id="${cloudSqlInstance}"
+logName="projects/${projectId}/logs/cloudsql.googleapis.com%2Fpostgres.log"
+textPayload:"remaining connection slots"`,
+								labelExtractors: {
+									db_user:
+										'REGEXP_EXTRACT(textPayload, "user=([^, ]+)")',
+								},
+							},
+						},
+					],
+					alertStrategy: {
+						notificationRateLimit: {
+							period: '3600s', // 1 hour
+						},
+						autoClose: '3600s', // 1 hour
+					},
+					notificationChannels,
+					documentation: {
+						content: [
+							'## Cloud SQL Connection Slots Exhausted',
+							'',
+							'Postgres on `postgres-osaka` refused a connection because every usable slot was taken (`remaining connection slots are reserved ...`). The caller failed to connect: an API request, a Job or a workflow step failed or was retried. The instance allows 37 usable connections (`max_connections` 40, 3 reserved for superusers).',
+							'',
+							'### Alert Labels',
+							'- `db_user`: the Cloud SQL IAM user of the refused connection, one per workload (`backend-app@<project>.iam`, `fan-api@...`, `zitadel@...`). It names the victim, not necessarily the holder of the slots.',
+							'',
+							'### What to check',
+							'1. Is a rollout running? An old Pod keeps its pool while the new Pod opens its own, so a rollout of several workloads at once can pass 37. If it has finished, the pools shrink back and nothing more is needed: `kubectl get pods -A --sort-by=.metadata.creationTimestamp | tail`.',
+							'2. If it persists, find who holds the slots. Open a read-only session with the ephemeral `db-proxy` Pod (docs/runbooks/cloud-sql-access.md) and run `SELECT usename, datname, state, count(*) FROM pg_stat_activity GROUP BY 1,2,3 ORDER BY 4 DESC;`.',
+							"3. Compare with the pool budget in `src/gcp/components/postgres.ts` (each workload's pool ceiling times its replicas). A workload above its ceiling is the bug; all within it means the budget no longer fits the instance.",
+							'',
+							'### What to change',
+							'- A pool above its ceiling: fix that workload (pool settings, a leaked connection).',
+							'- Budget too small for the number of replicas: lower a pool ceiling, or raise `max_connections` by flag in `postgres.ts` (the db-f1-micro tier has little memory; check the instance first).',
+							'',
+							'Related: the `Cloud SQL Connections Near Limit` alert fires earlier, when the instance passes 35 of 37.',
+						].join('\n'),
+						mimeType: 'text/markdown',
+					},
+				},
+				{ parent: this },
+			)
+		this.alertPolicies.push(this.connectionSlotsExhaustedAlertPolicy)
+
+		this.numBackendsAlertPolicy = new gcp.monitoring.AlertPolicy(
+			'alert-cloudsql-num-backends',
+			{
+				displayName: 'Cloud SQL Connections Near Limit',
+				project: projectId,
+				combiner: 'OR',
+				conditions: [
+					{
+						displayName:
+							'More than 35 backends on postgres-osaka for 1 minute',
+						conditionThreshold: {
+							filter: pulumi.interpolate`metric.type="cloudsql.googleapis.com/database/postgresql/num_backends" AND resource.type="cloudsql_database" AND resource.labels.database_id="${cloudSqlInstance}"`,
+							aggregations: [
+								{
+									alignmentPeriod: '60s',
+									perSeriesAligner: 'ALIGN_MAX',
+									// No groupByFields: the sum over every
+									// database is the instance's connection
+									// count, which is what `max_connections`
+									// limits.
+									crossSeriesReducer: 'REDUCE_SUM',
+								},
+							],
+							comparison: 'COMPARISON_GT',
+							// Provisional. 37 usable; observed peak 31 and p99 25
+							// over the 7 days to 2026-11-30. Re-measure after two
+							// weeks and set it to the new p99 plus headroom.
+							thresholdValue: 35,
+							duration: '60s',
+							trigger: { count: 1 },
+						},
+					},
+				],
+				alertStrategy: {
+					// notificationRateLimit is rejected by the GCP API on
+					// metric (non-log-based) policies.
+					autoClose: '3600s', // 1 hour
+				},
+				notificationChannels,
+				documentation: {
+					content: [
+						'## Cloud SQL Connections Near Limit',
+						'',
+						'`postgres-osaka` has had more than 35 connections open for a minute, summed over all databases. It allows 37 usable (`max_connections` 40, 3 reserved for superusers). Past 37, Postgres refuses the next client and the `Cloud SQL Connection Slots Exhausted` alert fires. This one is the early warning. Normal load peaks near 31 (p99 near 25).',
+						'',
+						'### What to check',
+						"1. Is a rollout running? Several workloads rolling at once keep two Pods' pools open for a while. If it has finished and the count falls under 35 by itself, nothing more is needed (the alert closes within an hour): `kubectl get pods -A --sort-by=.metadata.creationTimestamp | tail`.",
+						'2. If it stays high, find who holds the connections with the ephemeral `db-proxy` Pod (docs/runbooks/cloud-sql-access.md): `SELECT usename, datname, state, count(*) FROM pg_stat_activity GROUP BY 1,2,3 ORDER BY 4 DESC;`. Many `idle` rows of one user mean a pool larger than its ceiling in `src/gcp/components/postgres.ts`.',
+						'',
+						'### What to change',
+						'- A workload above its pool ceiling: fix it there.',
+						'- Normal load now fits poorly in 37: lower a ceiling or raise `max_connections` by flag in `src/gcp/components/postgres.ts`.',
+						'- The threshold itself is provisional (set from 7 days of data). If this fires on ordinary load, raise it toward 36 rather than ignoring it.',
+					].join('\n'),
+					mimeType: 'text/markdown',
+				},
+			},
+			{ parent: this },
+		)
+		this.alertPolicies.push(this.numBackendsAlertPolicy)
 
 		// Sales-reminder delivery outcome metric.
 		//

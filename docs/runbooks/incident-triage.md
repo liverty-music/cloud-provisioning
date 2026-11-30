@@ -111,7 +111,8 @@ ArgoCD Notifications is the only trigger. Not covered:
   flips the Application back to Healthy and resets the 15-minute
   `on-health-progressing-stuck` timer. Confirmed in the 2026-10-05 end-to-end test.
   The **Container Crash Loop** Cloud Monitoring alert (more than 3 restarts in 30
-  minutes, any namespace) covers it for humans; dispatch a triage by hand if needed.
+  minutes, any namespace, except `csi-driver-registrar`, which GKE restarts once at
+  start on every new node) covers it for humans; dispatch a triage by hand if needed.
   A container that crashes before readiness on every restart stays Progressing and
   is caught.
 - ArgoCD itself being down — covered instead by the **ArgoCD Control Plane Down** Cloud

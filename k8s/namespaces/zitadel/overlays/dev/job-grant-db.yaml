@@ -58,6 +58,10 @@ spec:
         - --port=5432
         - --address=127.0.0.1
         - liverty-music-dev:asia-northeast2:postgres-osaka
+        # Nothing reads the proxy's built-in metrics, and the zitadel service
+        # account has no roles/monitoring.metricWriter, so the exporter would only
+        # log PermissionDenied.
+        - --enable-builtin-metrics=false
         ports:
         - containerPort: 5432
           name: postgres
