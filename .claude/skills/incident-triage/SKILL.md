@@ -55,8 +55,8 @@ it**: `kubectl get pods -n backend`, not `kubectl -n backend get pods`;
 prefix, so a flag before the subcommand makes an allowed command "require approval",
 which in this headless run means denied.
 
-Batch independent reads into one turn (several tool calls at once): your turn budget is
-small.
+Batch independent reads into one turn (several tool calls at once): the run stops after
+12 minutes.
 
 ## Investigation order
 
@@ -110,7 +110,7 @@ gets `kubectl` access to follow up on your suggestions.
 **Incremental rule.** As soon as steps 1–2 have produced evidence, `Write` a first
 `triage-report.md` using the template below, with what you know so far and the open
 questions under "Not checked". Then continue and overwrite it with the refined version at
-the end. If the run is cut off by the turn cap or the timeout, the first version is what
+the end. If the run is cut off by the timeout, the first version is what
 gets posted — so never postpone writing it.
 
 Keep it factual and short. Quote evidence verbatim (trim long output), always with the
@@ -144,5 +144,5 @@ replaced by `<redacted>`.
 1. <step an operator can take, with the command; cite the runbook section if one applies>
 
 ## Not checked
-- <what you could not verify and why (denied command, missing access, turn budget)>
+- <what you could not verify and why (denied command, missing access, time limit)>
 ~~~
