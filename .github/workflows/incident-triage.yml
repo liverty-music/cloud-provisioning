@@ -74,7 +74,6 @@ jobs:
     # Lets the report job say at which stage a failed run stopped.
     outputs:
       claude_outcome: ${{ steps.claude.outcome }}
-      claude_conclusion: ${{ steps.claude.outputs.conclusion }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -169,10 +168,10 @@ jobs:
             Read `.claude/skills/incident-triage/SKILL.md` and follow it exactly.
             Write your report to `triage-report.md` in the repository root, a first
             version early and the refined version at the end.
-          # The run of 2026-11-24 needed 28 turns and was aborted at 25 with
-          # "exceeding the configured maximum", although its report was complete.
-          claude_args: |
-            --max-turns 30
+          # No `--max-turns`: the step's `timeout-minutes` bounds the run. A
+          # turn cap failed two runs whose reports were complete (2026-11-24:
+          # 28 turns at a cap of 25; 2026-11-28: 35 turns at a cap of 30), and
+          # the action then reports the run as failed.
           # Allowlist (D9). Everything not allowed is denied in headless mode;
           # deny rules win over allow rules.
           #
@@ -270,7 +269,6 @@ jobs:
           PAYLOAD: ${{ inputs.payload }}
           TRIAGE_RESULT: ${{ needs.triage.result }}
           CLAUDE_OUTCOME: ${{ needs.triage.outputs.claude_outcome }}
-          CLAUDE_CONCLUSION: ${{ needs.triage.outputs.claude_conclusion }}
           # Only used to refuse posting text that contains it.
           OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
@@ -309,10 +307,12 @@ jobs:
           if [ "$TRIAGE_RESULT" = "cancelled" ]; then
             stage="The triage job timed out or was cancelled."
           elif [ "$TRIAGE_RESULT" != "success" ]; then
-            case "$CLAUDE_OUTCOME/$CLAUDE_CONCLUSION" in
-              failure/failure) stage="Claude ran but did not finish successfully (error or turn cap)." ;;
-              failure/*) stage="Claude Code failed to start." ;;
-              success/*) stage="The triage job failed after Claude finished." ;;
+            # The action sets its `conclusion` output only when Claude returns
+            # (src/entrypoints/run.ts), so a failed step leaves it empty and
+            # cannot tell a start failure from a run error.
+            case "$CLAUDE_OUTCOME" in
+              failure|cancelled) stage="Claude did not finish (it failed to start, ended with an error, or reached the step timeout)." ;;
+              success) stage="The triage job failed after Claude finished." ;;
               *) stage="Setup failed before Claude started (checkout, GCP authentication, GKE credentials or dependency install)." ;;
             esac
           fi

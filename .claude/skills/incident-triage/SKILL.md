@@ -110,7 +110,7 @@ gets `kubectl` access to follow up on your suggestions.
 **Incremental rule.** As soon as steps 1–2 have produced evidence, `Write` a first
 `triage-report.md` using the template below, with what you know so far and the open
 questions under "Not checked". Then continue and overwrite it with the refined version at
-the end. If the run is cut off by the turn cap or the timeout, the first version is what
+the end. If the run is cut off by the timeout, the first version is what
 gets posted — so never postpone writing it.
 
 Keep it factual and short. Quote evidence verbatim (trim long output), always with the

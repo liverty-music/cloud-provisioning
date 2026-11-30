@@ -323,7 +323,7 @@ Add `.github/workflows/claude.yml` to each repository. See the `backend` reposit
 - **Auto Review**: Runs on `pull_request` events (`opened`, `synchronize`)
 - **Interactive**: Respond to `@claude` mentions in PR/issue comments
 - **CLAUDE.md Aware**: Automatically reads repository `CLAUDE.md` for project-specific review rules
-- **Cost Control**: Use `--max-turns` in `claude_args` to limit API usage
+- **Cost Control**: Bound a run with the step's `timeout-minutes`, not `--max-turns`: reaching the turn cap fails a run even when its work is done
 
 ## Monitoring (Slack Alert Notifications)
 
