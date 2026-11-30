@@ -6,6 +6,16 @@ name: CI
 # ran neither Lint nor Test, and the k8s lint lived in a separate workflow
 # that no rule required. A list of the paths a check depends on misses some
 # eventually; running everything costs about a minute per pull request.
+#
+# Runners: every job uses `ubuntu-latest`. `ubuntu-slim` (1 vCPU, 5 GB, a
+# container; $0.002/min against $0.006) is a candidate for the light jobs
+# (`CI Success` here, `changes` in zitadel-login.yml), left for after the
+# repository goes private (#665). Minutes are free while it is public, and a
+# 1 vCPU container is expected to be slower (not measured). It also has a
+# 15-minute job timeout and no privileged operations such as Docker. Measure
+# it before adopting it. Public repositories get 4 vCPU `ubuntu-latest`
+# runners and private ones 2, so re-measure every job's duration after the
+# switch (#666).
 
 on:
   push:

@@ -37,6 +37,8 @@ env:
 jobs:
   changes:
     if: github.event_name == 'pull_request'
+    # This job runs only the paths filter (about 6 s) and bills a whole minute.
+    # `ubuntu-slim` would bill a third of that; see the runner note in ci.yml.
     runs-on: ubuntu-latest
     outputs:
       login: ${{ steps.filter.outputs.login }}
