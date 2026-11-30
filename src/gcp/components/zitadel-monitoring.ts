@@ -316,6 +316,13 @@ export class ZitadelMonitoringComponent extends pulumi.ComponentResource {
 		// SQL Connection Slots Exhausted` (Postgres refused a client) live in
 		// `monitoring.ts`.
 		//
+		// The note that this panel is one database is kept here, not in the line's
+		// label: an update of the label was recorded by Pulumi on 2026-11-30
+		// (stack version 312) without any call to the Monitoring API, so the
+		// dashboard kept the old label and every `pulumi up` showed the same
+		// pending update. The cause was not found; changing the dashboard's
+		// content is therefore avoided until it is.
+		//
 		// The panel does carry a *visual* line at 32 (= 80% of
 		// `max_connections=40`, the value `postgres.ts` sets by flag on the
 		// prod `postgres-osaka`; the `db-f1-micro` default, which dev keeps
@@ -359,7 +366,7 @@ export class ZitadelMonitoringComponent extends pulumi.ComponentResource {
               }
             ],
             "thresholds": [
-              { "value": 32, "label": "80% of max_connections (prod: db-f1-micro, 40 by flag). This panel is the zitadel database only; the instance-wide alert fires above 35." }
+              { "value": 32, "label": "80% of max_connections (prod: db-f1-micro, 40 by flag)" }
             ],
             "yAxis": {
               "label": "active backends",
