@@ -55,8 +55,8 @@ it**: `kubectl get pods -n backend`, not `kubectl -n backend get pods`;
 prefix, so a flag before the subcommand makes an allowed command "require approval",
 which in this headless run means denied.
 
-Batch independent reads into one turn (several tool calls at once): your turn budget is
-small.
+Batch independent reads into one turn (several tool calls at once): the run stops after
+12 minutes.
 
 ## Investigation order
 
@@ -144,5 +144,5 @@ replaced by `<redacted>`.
 1. <step an operator can take, with the command; cite the runbook section if one applies>
 
 ## Not checked
-- <what you could not verify and why (denied command, missing access, turn budget)>
+- <what you could not verify and why (denied command, missing access, time limit)>
 ~~~
