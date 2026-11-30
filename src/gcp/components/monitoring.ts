@@ -1117,7 +1117,7 @@ logName="projects/${projectId}/logs/cloudsql.googleapis.com%2Fpostgres.log"
 textPayload:"remaining connection slots"`,
 								labelExtractors: {
 									db_user:
-										'REGEXP_EXTRACT(textPayload, "user=([^,]+)")',
+										'REGEXP_EXTRACT(textPayload, "user=([^, ]+)")',
 								},
 							},
 						},
@@ -1136,7 +1136,7 @@ textPayload:"remaining connection slots"`,
 							'Postgres on `postgres-osaka` refused a connection because every usable slot was taken (`remaining connection slots are reserved ...`). The caller failed to connect: an API request, a Job or a workflow step failed or was retried. The instance allows 37 usable connections (`max_connections` 40, 3 reserved for superusers).',
 							'',
 							'### Alert Labels',
-							'- `db_user`: the database user of the refused connection, one of the workloads (`backend-app`, `fan-api`, `zitadel`, ...). It names the victim, not necessarily the holder of the slots.',
+							'- `db_user`: the Cloud SQL IAM user of the refused connection, one per workload (`backend-app@<project>.iam`, `fan-api@...`, `zitadel@...`). It names the victim, not necessarily the holder of the slots.',
 							'',
 							'### What to check',
 							'1. Is a rollout running? An old Pod keeps its pool while the new Pod opens its own, so a rollout of several workloads at once can pass 37. If it has finished, the pools shrink back and nothing more is needed: `kubectl get pods -A --sort-by=.metadata.creationTimestamp | tail`.',

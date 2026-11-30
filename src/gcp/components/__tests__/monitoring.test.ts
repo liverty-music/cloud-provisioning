@@ -145,6 +145,24 @@ describe('Cloud SQL connection alerts', () => {
 		)
 		expect(log.filter).toContain('textPayload:"remaining connection slots"')
 		expect(Object.keys(log.labelExtractors)).toEqual(['db_user'])
+		// The extractor takes the user name only, not the rest of the line. Both
+		// lines are the shape of prod entries (the user is followed by `,host=`);
+		// the second has a space instead, which must also end the name.
+		const pattern = /REGEXP_EXTRACT\(textPayload, "(.+)"\)/.exec(
+			log.labelExtractors.db_user,
+		)?.[1]
+		expect(pattern).toBeDefined()
+		const regex = new RegExp(pattern ?? '')
+		expect(
+			regex.exec(
+				'2026-11-25 12:00:10.236 UTC [2989137]: [4-1] db=liverty-music,user=backend-app@liverty-music-prod.iam,host=[local] FATAL:  remaining connection slots are reserved',
+			)?.[1],
+		).toBe('backend-app@liverty-music-prod.iam')
+		expect(
+			regex.exec(
+				'db=zitadel,user=zitadel@liverty-music-prod.iam FATAL:  remaining connection slots',
+			)?.[1],
+		).toBe('zitadel@liverty-music-prod.iam')
 		expect(policy).toMatchObject({
 			notificationChannels: [
 				'projects/liverty-music-prod/notificationChannels/123',
