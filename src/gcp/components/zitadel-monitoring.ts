@@ -309,18 +309,19 @@ export class ZitadelMonitoringComponent extends pulumi.ComponentResource {
 		// pool — those provide the inverse view (Zitadel's perspective on
 		// its own pool) and complement the `num_backends` figure.
 		//
-		// Observation-only; the threshold for an *alert* depends on data we
-		// do not yet have (steady-state high-water mark + how close to
-		// saturation §18.6 hypothesis B's pre-hang state actually was). Once
-		// the next hang reproduces and we can correlate, a follow-up change
-		// adds the alert with a derived threshold.
+		// The panel shows the zitadel database only. The instance has three
+		// databases and `max_connections` limits their sum, so it is not the
+		// view to judge saturation by: the instance-wide alerts `Cloud SQL
+		// Connections Near Limit` (sum of `num_backends` above 35) and `Cloud
+		// SQL Connection Slots Exhausted` (Postgres refused a client) live in
+		// `monitoring.ts`.
 		//
-		// The Cloud SQL panel does carry a *visual* threshold line at 32
-		// (= 80% of `max_connections=40`, the value `postgres.ts` sets by flag
-		// on the prod `postgres-osaka`; the `db-f1-micro` default, which dev
-		// keeps while it is stopped, is 25). If that flag or the tier ever
-		// changes, the panel value must be re-derived. The line is
-		// observational guidance, not an alert threshold.
+		// The panel does carry a *visual* line at 32 (= 80% of
+		// `max_connections=40`, the value `postgres.ts` sets by flag on the
+		// prod `postgres-osaka`; the `db-f1-micro` default, which dev keeps
+		// while it is stopped, is 25). If that flag or the tier ever changes,
+		// the panel value must be re-derived. The line is observational
+		// guidance, not an alert threshold.
 		// Zero-valued tile positions (`xPos`/`yPos` of 0) are left out on
 		// purpose: the Monitoring API omits zero values when it returns the
 		// dashboard, so writing them made every `pulumi up` report a diff.
@@ -358,7 +359,7 @@ export class ZitadelMonitoringComponent extends pulumi.ComponentResource {
               }
             ],
             "thresholds": [
-              { "value": 32, "label": "80% of max_connections (prod: db-f1-micro, 40 by flag)" }
+              { "value": 32, "label": "80% of max_connections (prod: db-f1-micro, 40 by flag). This panel is the zitadel database only; the instance-wide alert fires above 35." }
             ],
             "yAxis": {
               "label": "active backends",
