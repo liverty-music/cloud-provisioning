@@ -557,10 +557,9 @@ new GitHubRepositoryComponent({
 	// REPO-level secrets the `bump-prod-pin.yml` `repository_dispatch` path
 	// (empty environment) needs: the ci-bot App credential (to mint the push
 	// token) AND the prod WIF provider + SA (to authenticate `crane` for the
-	// provenance gate). Stored as SECRETS, not variables: the Pulumi GitHub
-	// token has Secrets:write but not Variables:write on the repo (the
-	// repo-variables API returns 403). The WIF provider + SA are not sensitive;
-	// masking in logs is a harmless side effect.
+	// provenance gate). Stored as SECRETS because the workflows read them as
+	// `secrets.*` (bump-prod-pin.yml, zitadel-login.yml). The WIF provider + SA
+	// are not sensitive; masking in logs is a harmless side effect.
 	repositorySecrets:
 		env === 'prod'
 			? {
