@@ -51,7 +51,7 @@ repositories of an App installation with App authentication
    key** (downloads a `.pem`).
 4. Store both in Pulumi ESC, prod only (repository secrets belong to one stack):
    ```bash
-   pulumi env set liverty-music/prod pulumiConfig.github.ciReaderAppId "<app-id>" --string
+   printf '%s' "<app-id>" | pulumi env set liverty-music/prod pulumiConfig.github.ciReaderAppId --file - --string
    pulumi env set liverty-music/prod pulumiConfig.github.ciReaderAppPrivateKey \
      --file <path-to-pem> --secret --string
    ```
