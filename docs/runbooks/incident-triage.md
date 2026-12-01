@@ -181,7 +181,7 @@ of that App's permissions: ci-bot's key would let a cluster compromise push to
    ```bash
    gh api /orgs/liverty-music/installations \
      --jq '.installations[] | select(.app_slug=="liverty-music-cluster-bot") | {permissions, repository_selection}'
-   # → {"permissions":{"actions":"write","metadata":"read"},"repository_selection":"selected"}
+   # → {"permissions":{"actions":"write","contents":"read","metadata":"read"},"repository_selection":"selected"}
    ```
 4. **Generate a private key** and store it in ESC, then run the prod `pulumi up`
    (creates the Secret Manager secret `argocd-cluster-bot-private-key`):
