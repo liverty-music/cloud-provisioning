@@ -155,9 +155,14 @@ Widen the allowlist only with read-only subcommands, after reviewing real runs w
 
 The second org App, beside `liverty-music-ci-bot`
 ([prod-image-tag-pinning.md](prod-image-tag-pinning.md#1-cross-repo-dispatch-credential-github-app-liverty-music-ci-bot)).
-It is named for where its key lives (the cluster), and its permission is **Actions:
-write** only (plus the implicit Metadata: read), installed on `cloud-provisioning` only.
-It is a separate App because whoever holds an App's private key can mint tokens with all
+It is named for where its key lives (the cluster). Its permissions are **Actions: write**
+(ArgoCD Notifications mints a token narrowed to Actions on `cloud-provisioning` from the key,
+see `github-access-token.yaml`) and **Contents: read** (ArgoCD's repository credential,
+`repo-creds.yaml`, mints read tokens from the same key, so ArgoCD keeps fetching the repositories
+if one turns private), plus the implicit Metadata: read. It is installed on `cloud-provisioning`
+and `backend`. It was Actions: write on `cloud-provisioning` only until the repository credential
+was added; the App's settings page (and `gh api /apps/liverty-music-cluster-bot`) show the
+current permissions. It is a separate App because whoever holds an App's private key can mint tokens with all
 of that App's permissions: ci-bot's key would let a cluster compromise push to
 `cloud-provisioning:main`, cluster-bot's cannot.
 
@@ -165,8 +170,9 @@ of that App's permissions: ci-bot's key would let a cluster compromise push to
 
 1. **Organization settings → Developer settings → GitHub Apps → New GitHub App**. Name
    `liverty-music-cluster-bot`; uncheck **Webhook → Active**; **Repository permissions →
-   Actions: Read and write**, nothing else; **Only on this account**. Create.
-2. **Install App → Only select repositories → `cloud-provisioning`**. Note the
+   Actions: Read and write** and **Contents: Read-only**, nothing else; **Only on this account**.
+   Create.
+2. **Install App → Only select repositories → `cloud-provisioning` and `backend`**. Note the
    installation ID from the installation URL
    (`.../settings/installations/<installation-id>`), and the **App ID** from the App's
    General page. Both are non-secret; they go into `github-access-token.yaml`

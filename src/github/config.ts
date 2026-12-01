@@ -29,6 +29,17 @@ export interface GitHubConfig {
 	// "Automation setup".
 	ciBotAppId?: string
 	ciBotAppPrivateKey?: string
+	// Read-only org App (`liverty-music-ci-reader`, Contents: read on backend,
+	// frontend and cloud-provisioning). The `openspec-checks` job of
+	// `specification` mints a one-hour token from it to clone the implementing
+	// repositories, which works after one of them turns private. Wired as the
+	// `CI_READER_APP_ID` / `CI_READER_APP_PRIVATE_KEY` repository secrets of
+	// `specification`. A separate App from ci-bot because an App is split by
+	// where its key lives. Optional: when unset (dev stack, or before the App is
+	// created) no secret is provisioned and the clone stays anonymous. See
+	// docs/runbooks/ci-reader-app.md.
+	ciReaderAppId?: string
+	ciReaderAppPrivateKey?: string
 }
 
 /**

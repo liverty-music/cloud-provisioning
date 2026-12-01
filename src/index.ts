@@ -448,6 +448,23 @@ const ciBotSecrets =
 			}
 		: undefined
 
+// Read-only org App credential (`liverty-music-ci-reader`) for the
+// `openspec-checks` job of `specification`, which clones the implementing
+// repositories. Repository-level secrets are singular per repo, so the prod
+// stack owns them, as for the ci-bot secrets above. Optional: absent until the
+// App is created and its credential is set in ESC
+// (`pulumiConfig.github.ciReaderAppId` / `...PrivateKey`); until then the job
+// clones anonymously. See docs/runbooks/ci-reader-app.md.
+const ciReaderSecrets =
+	env === 'prod' &&
+	githubConfig.ciReaderAppId &&
+	githubConfig.ciReaderAppPrivateKey
+		? {
+				CI_READER_APP_ID: githubConfig.ciReaderAppId,
+				CI_READER_APP_PRIVATE_KEY: githubConfig.ciReaderAppPrivateKey,
+			}
+		: undefined
+
 // Backend Repository
 new GitHubRepositoryComponent({
 	brandId,
@@ -498,6 +515,7 @@ new GitHubRepositoryComponent({
 	environment: env,
 	variables: sharedVariables,
 	requiredStatusCheckContexts: ['CI Success'],
+	repositorySecrets: ciReaderSecrets,
 })
 
 // Cloud Provisioning Repository
