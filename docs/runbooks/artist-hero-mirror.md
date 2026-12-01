@@ -127,7 +127,7 @@ WHERE id = '<artist-id>';
 ```
 
 After a run, `with_hero` equals `with_background` minus the artists the log
-shows as skipped (1,823 artists had a background before the first run).
+shows as skipped (1,839 artists had a background and none a hero on 2026-12-02, before the first run).
 
 Objects, read-only:
 
