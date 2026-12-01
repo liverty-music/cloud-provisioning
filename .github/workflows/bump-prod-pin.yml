@@ -200,14 +200,15 @@ jobs:
               # artist-refresh / venue-coordinates-refresh are
               # the CronJob images;
               # series-image-consumer is the KEDA-scaled long-running consumer
-              # (backend/series-image-consumer).
+              # (backend/series-image-consumer); artist-hero-mirror is the daily
+              # CronJob that mirrors artist background images.
               # They MUST be listed here too or they stay frozen while the rest
               # advance, and schema-drift (e.g. a dropped column) then breaks the
               # stale image at runtime. `identity` is the identity service, the
               # only workload holding the identity-provider keys. The backend
               # release retag matrix already publishes all of them under the release
               # tag, so a single dispatch pins them in lock-step.
-              IMAGES="api consumer identity worker concert-discovery artist-image-sync official-site-refresh artist-refresh sales-phase-discovery sales-reminders venue-coordinates-refresh series-image-consumer"
+              IMAGES="api consumer identity worker concert-discovery artist-image-sync official-site-refresh artist-refresh sales-phase-discovery sales-reminders venue-coordinates-refresh series-image-consumer artist-hero-mirror"
               BUMP_LABEL=true
               # The candidate lane's own pin, and the stable image it runs.
               CAND=fan-api-candidate; PRIMARY=api ;;

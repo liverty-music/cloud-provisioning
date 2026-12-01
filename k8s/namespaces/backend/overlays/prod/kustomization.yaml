@@ -107,6 +107,11 @@ patches:
     target:
       kind: ServiceAccount
       name: reception-api
+  # Bind KSA artist-hero-mirror to its dedicated prod GSA (Workload Identity).
+  - path: serviceaccount_artist_hero_mirror_patch.yaml
+    target:
+      kind: ServiceAccount
+      name: artist-hero-mirror
   # Bind KSA series-image-consumer to its dedicated prod GSA (Workload Identity).
   - path: serviceaccount_series_image_consumer_patch.yaml
     target:
@@ -413,6 +418,10 @@ configMapGenerator:
     behavior: merge
     envs:
       - cronjob/artist-image-sync/configmap.env
+  - name: artist-hero-mirror-job-config
+    behavior: merge
+    envs:
+      - cronjob/artist-hero-mirror/configmap.env
   - name: official-site-refresh-job-config
     behavior: merge
     envs:
@@ -533,6 +542,12 @@ images:
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/venue-coordinates-refresh
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/venue-coordinates-refresh
     newTag: v1.171.2 # commit f226c99344105b442ec8178d319246c9dfdf20d6
+  # artist-hero-mirror: the daily CronJob that mirrors artist background images
+  # (OpenSpec change serve-artist-hero-from-own-cdn). Bumped with the other
+  # backend images by bump-prod-pin.yml.
+  - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/artist-hero-mirror
+    newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/artist-hero-mirror
+    newTag: v1.172.0 # commit 7bc6ddb751db76d45eaf49d4f0f6af267928d1ad
   # series-image-consumer: shipped from the shared backend AR repo
   # (backend/series-image-consumer). Pinned to the prod AR + semver tag; the
   # bump-prod-pin workflow keeps this in lock-step with the other backend images.

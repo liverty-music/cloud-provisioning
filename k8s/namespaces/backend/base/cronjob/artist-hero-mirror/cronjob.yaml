@@ -1,0 +1,57 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: artist-hero-mirror-app
+spec:
+  # 19:30 JST daily: 30 minutes after artist-image-sync, so an image check that
+  # changed an artist's best background has landed before the hero follows it.
+  schedule: "30 10 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # Delete finished Jobs (and their Pods) after a day so completed and
+      # failed runs stop accumulating (optimize-prod-gke-cost D7). The history
+      # limits above still cap the count within that day.
+      ttlSecondsAfterFinished: 86400
+      # A failed run is not retried: the job exits non-zero on a systemic
+      # failure (an unreachable image host, storage or database) that a retry
+      # would hit again; the next scheduled run continues where this one
+      # stopped, because every step is idempotent.
+      backoffLimit: 0
+      # The first run copies about 1,800 images (about 45 minutes); the limit is
+      # a stuck run's backstop, not part of the design's timing.
+      activeDeadlineSeconds: 7200
+      template:
+        spec:
+          terminationGracePeriodSeconds: 120
+          # Its own service account (Workload Identity): write access to the
+          # served bucket only, and an IAM database user that reads artists and
+          # writes one column. Never backend-app, which would give every job
+          # write access to the public image bucket.
+          serviceAccountName: artist-hero-mirror
+          restartPolicy: Never
+          containers:
+          - name: artist-hero-mirror
+            image: artist-hero-mirror
+            imagePullPolicy: Always
+            # Each overlay appends TELEMETRY_SERVICE_VERSION here (Downward API).
+            env: []
+            # No secretRef: the job holds no API key (fanart.tv images are
+            # fetched from their public host, and the database and bucket use
+            # Workload Identity).
+            envFrom:
+            - configMapRef:
+                name: artist-hero-mirror-job-config
+            # libvips decodes a 1920x1080 original to about 6 MB and holds four
+            # resized copies.
+            resources:
+              requests:
+                cpu: 250m
+                memory: 256Mi
+                ephemeral-storage: 256Mi
+              limits:
+                cpu: "1"
+                memory: 512Mi
+                ephemeral-storage: 256Mi
