@@ -100,6 +100,15 @@ describe('render', () => {
 		expect(fake.runs()).toBe(3)
 	})
 
+	it('says so, and does not retry, when kustomize cannot start', async () => {
+		const fake = fakeKustomize(0, '')
+		const { options: opts, logged } = options(`${fake.command}-missing`)
+
+		expect(await render('k8s/x/overlays/dev', fake.output, opts)).toBe(1)
+		expect(logged.join('\n')).toContain('ENOENT')
+		expect(logged.some((m) => m.includes('retrying'))).toBe(false)
+	})
+
 	it('does not retry any other error', async () => {
 		const fake = fakeKustomize(10, 'Error: unknown field "foo"')
 		const { options: opts, logged } = options(fake.command)

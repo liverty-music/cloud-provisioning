@@ -63,6 +63,12 @@ export async function render(
 			{ stdio: ['ignore', fd, 'pipe'], encoding: 'utf8' },
 		)
 		closeSync(fd)
+		if (result.error) {
+			// The command could not start (not installed, not executable): there
+			// is no stderr to show, and retrying cannot help.
+			options.log(`${options.command}: ${result.error.message}`)
+			return 1
+		}
 		if (result.stderr) {
 			options.log(result.stderr.trimEnd())
 		}
