@@ -73,6 +73,12 @@ patches:
     kind: ServiceAccount
     name: series-image-consumer
 
+# Bind KSA artist-hero-mirror to its dedicated dev GSA (Workload Identity).
+- path: serviceaccount_artist_hero_mirror_patch.yaml
+  target:
+    kind: ServiceAccount
+    name: artist-hero-mirror
+
 # Global Spot VM patch for all Deployments in dev
 - path: spot-vm_patch.yaml
   target:
@@ -351,6 +357,10 @@ configMapGenerator:
   behavior: merge
   envs:
   - cronjob/artist-image-sync/configmap.env
+- name: artist-hero-mirror-job-config
+  behavior: merge
+  envs:
+  - cronjob/artist-hero-mirror/configmap.env
 - name: official-site-refresh-job-config
   behavior: merge
   envs:
