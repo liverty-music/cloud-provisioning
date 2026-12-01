@@ -182,6 +182,10 @@ export class Gcp {
 				 *  for the series cover cut-over (SeriesImage.Get + ReplaceCover), in
 				 *  addition to bucket-scoped storage access. */
 				seriesImageConsumerEmail: pulumi.Output<string>
+				/** Artist Hero Mirror GCP SA email — needs its OWN IAM DB user
+				 *  (reads artists, records the hero image id), in addition to
+				 *  bucket-scoped storage access on the served bucket. */
+				artistHeroMirrorEmail: pulumi.Output<string>
 				/** Admin Console API GCP SA email. */
 				adminConsoleApiEmail: pulumi.Output<string>
 				/** Organizer Console API GCP SA email (least-privilege read-only). */
@@ -858,6 +862,8 @@ export class Gcp {
 					'series-image-consumer':
 						kubernetes.seriesImageConsumerServiceAccountEmail,
 				},
+				artistHeroMirrorSaEmail:
+					kubernetes.artistHeroMirrorServiceAccountEmail,
 				adminConsoleApiSaEmail:
 					kubernetes.adminConsoleApiServiceAccountEmail,
 				cloudflareConfig,
@@ -868,6 +874,8 @@ export class Gcp {
 				fanApiEmail: kubernetes.fanApiServiceAccountEmail,
 				seriesImageConsumerEmail:
 					kubernetes.seriesImageConsumerServiceAccountEmail,
+				artistHeroMirrorEmail:
+					kubernetes.artistHeroMirrorServiceAccountEmail,
 				adminConsoleApiEmail:
 					kubernetes.adminConsoleApiServiceAccountEmail,
 				organizerConsoleApiEmail:
@@ -910,6 +918,8 @@ export class Gcp {
 			fanApiServiceAccountEmail: this.workloadSAs?.fanApiEmail,
 			seriesImageConsumerServiceAccountEmail:
 				this.workloadSAs?.seriesImageConsumerEmail,
+			artistHeroMirrorServiceAccountEmail:
+				this.workloadSAs?.artistHeroMirrorEmail,
 			iamDatabaseUsers: cloudSqlUsers,
 			postgresAdminPassword: gcpConfig.postgresAdminPassword
 				? pulumi.secret(gcpConfig.postgresAdminPassword)

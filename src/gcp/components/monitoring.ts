@@ -174,6 +174,13 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 				displayName: 'Series Image Consumer',
 				appLabel: 'series-image-consumer',
 			},
+			// artist-hero-mirror logs ERROR when a run fails (a storage or database
+			// write, or three consecutive failures that stop the run); an artist's
+			// unusable image is skipped with WARN. The next daily run retries.
+			{
+				displayName: 'Artist Hero Mirror',
+				appLabel: 'artist-hero-mirror',
+			},
 		]
 
 		// Lines that reach ERROR severity on a healthy run, shared by every

@@ -83,6 +83,11 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 	 *  exposed so ObjectStorageComponent can grant it bucket-scoped
 	 *  storage.objectAdmin and Postgres can create its IAM SQL user. */
 	public readonly seriesImageConsumerServiceAccountEmail: pulumi.Output<string>
+	/** Artist Hero Mirror GCP SA email — the daily CronJob that copies each
+	 *  artist's background image into the served bucket; exposed so
+	 *  ObjectStorageComponent can grant it bucket-scoped storage.objectAdmin on
+	 *  the served bucket and Postgres can create its IAM SQL user. */
+	public readonly artistHeroMirrorServiceAccountEmail: pulumi.Output<string>
 	public readonly otelCollectorServiceAccountEmail: pulumi.Output<string>
 	public readonly zitadelServiceAccountEmail: pulumi.Output<string>
 	/** ESO controller's GCP SA email — exposed so callers can grant per-secret accessor bindings. */
@@ -465,6 +470,54 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 		iamSvc.bindKubernetesSaUser(
 			seriesImageConsumer,
 			seriesImageConsumerSa,
+			namespace,
+			this,
+		)
+
+		// 2e. Artist Hero Mirror Service Account (artist-hero-mirror)
+		// The daily CronJob that downloads each artist's best background from
+		// fanart.tv, renders four WebP widths and writes them to the SERVED
+		// bucket, then records the image id on the artist in Cloud SQL. Same
+		// role set as the series image consumer (AR readers, operational
+		// project roles, Cloud SQL Client / InstanceUser with its own
+		// artist-hero-mirror@<project>.iam DB user created in postgres.ts, and
+		// the Workload Identity binding for ns/backend/sa/artist-hero-mirror).
+		// Bucket access is bucket-scoped on the served bucket only, granted in
+		// ObjectStorageComponent. K8s SA name == GCP SA id == `artist-hero-mirror`.
+		const artistHeroMirror = 'artist-hero-mirror'
+		const artistHeroMirrorSa = iamSvc.createServiceAccount(
+			`liverty-music-${artistHeroMirror}`,
+			artistHeroMirror,
+			'Liverty Music Artist Hero Mirror Service Account',
+			'Daily CronJob that copies each artist background image into the served bucket and records it in Cloud SQL',
+			this,
+		)
+		this.artistHeroMirrorServiceAccountEmail = artistHeroMirrorSa.email
+		for (const [index, registry] of artifactRegistries.entries()) {
+			iamSvc.bindArtifactRegistryReader(
+				`${registryNames[index]}-${artistHeroMirror}`,
+				artistHeroMirrorSa.email,
+				registry,
+				region,
+				this,
+			)
+		}
+		iamSvc.bindProjectRoles(
+			[
+				Roles.Logging.LogWriter,
+				Roles.Monitoring.MetricWriter,
+				Roles.CloudTrace.Agent,
+				Roles.CloudSql.Client,
+				Roles.CloudSql.InstanceUser,
+				Roles.ServiceUsage.ServiceUsageConsumer,
+			],
+			artistHeroMirror,
+			artistHeroMirrorSa.email,
+			this,
+		)
+		iamSvc.bindKubernetesSaUser(
+			artistHeroMirror,
+			artistHeroMirrorSa,
 			namespace,
 			this,
 		)

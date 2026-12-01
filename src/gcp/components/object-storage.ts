@@ -32,6 +32,11 @@ export interface ObjectStorageArgs {
 	 *  the binding logical names, so adding or removing one entry leaves the
 	 *  others' URNs unchanged. */
 	seriesImageConsumerSaEmails: Record<string, pulumi.Input<string>>
+	/** GCP Service Account email of the artist-hero-mirror CronJob. Receives
+	 *  `roles/storage.objectAdmin` bucket-scoped on the SERVED bucket only (it
+	 *  writes and deletes `cdn/artists/{artist_id}/{image_id}/{width}.webp`);
+	 *  nothing on the internal bucket. */
+	artistHeroMirrorSaEmail: pulumi.Input<string>
 	/** GCP Service Account email for the admin-console-api workload. Receives
 	 *  `roles/storage.objectUser` bucket-scoped on BOTH buckets so the admin
 	 *  `OrganizerService.Delete` can remove a deleted Organizer's originals and
@@ -113,6 +118,7 @@ export class ObjectStorageComponent extends pulumi.ComponentResource {
 			location,
 			organizerConsoleApiSaEmail,
 			seriesImageConsumerSaEmails,
+			artistHeroMirrorSaEmail,
 			adminConsoleApiSaEmail,
 			cloudflareConfig,
 		} = args
@@ -235,6 +241,20 @@ export class ObjectStorageComponent extends pulumi.ComponentResource {
 				{ parent: this },
 			)
 		}
+
+		// artist-hero-mirror read/write on the SERVED bucket only: it writes the
+		// hero copies and deletes the ones of a replaced or withdrawn image. It
+		// reads no original from the internal bucket, so nothing is granted
+		// there. Bucket-scoped only; no project-level storage role.
+		new gcp.storage.BucketIAMMember(
+			'object-storage-artist-hero-mirror-write',
+			{
+				bucket: bucket.name,
+				role: Roles.Storage.ObjectAdmin,
+				member: pulumi.interpolate`serviceAccount:${artistHeroMirrorSaEmail}`,
+			},
+			{ parent: this },
+		)
 
 		// organizer-console-api write on the internal bucket. GCS authorizes a
 		// V4 signed PUT against the SIGNER (this GSA, keyless via IAM
