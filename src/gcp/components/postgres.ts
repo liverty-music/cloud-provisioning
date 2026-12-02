@@ -233,10 +233,12 @@ export class PostgresComponent extends pulumi.ComponentResource {
 		//   (2) at 09:00; artist-image-sync (1) at 10:00; artist-hero-mirror (1) at
 		//   10:30; sales-phase-discovery (1) at 12:00; official-site-refresh (1) and venue-coordinates-refresh (1)
 		//   together at 19:00; artist-refresh (1) at 20:00; musicbrainz-import (1) at
-		//   18:00 for about 65 minutes, which overlaps only sales-reminders (3 in
-		//   all, below the worst overlap).
-		//   At the ceilings the worst overlap is 4 (sales-reminders with
-		//   concert-discovery at 09:00 or with the two 19:00 jobs), so 25 of 37.
+		//   18:00, which runs about 65 minutes and so is still running when the
+		//   two 19:00 jobs start.
+		//   At the ceilings the worst overlap is 5 (sales-reminders with the
+		//   import and the two 19:00 jobs), so 26 of 37. A run that lasts past
+		//   20:00 (activeDeadlineSeconds allows four hours) also meets
+		//   artist-refresh; that is one more connection (27 of 37).
 		//
 		// What exhausts the slots is a release, not the steady state. 7 days to
 		// 2026-11-25 averaged 12 connections for the application database and 4
