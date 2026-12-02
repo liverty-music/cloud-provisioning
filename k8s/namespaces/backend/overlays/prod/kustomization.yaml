@@ -51,7 +51,7 @@ namespace: backend
 #   on Deployments / CronJobs so Pods carry it for Prometheus / OTel scraping.
 labels:
   - pairs:
-      app.kubernetes.io/version: "1.173.1"
+      app.kubernetes.io/version: "1.174.0"
     includeSelectors: false
     includeTemplates: true
 patches:
@@ -500,38 +500,38 @@ images:
   # `component:backend` pin-bump (bump-prod-pin.yml IMAGES list).
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/api
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/api
-    newTag: v1.173.1 # commit 054bf063b05d0949ec5b93d49f7dbb1a7f6be81b
+    newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   # fan-api-candidate: the image of the candidate lane (fan-api/candidate.yaml),
   # pinned apart from backend/api (OpenSpec change add-prod-preview-release,
   # D1). A release bumps both pins; a GitHub pre-release bumps only this one.
   - name: fan-api-candidate
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/api
-    newTag: v1.173.1 # commit 054bf063b05d0949ec5b93d49f7dbb1a7f6be81b
+    newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   # server + fan-api pins removed (unify-workload-naming): fan-api + admin-console-api
   # now pull backend/api, so nothing renders backend/server or backend/fan-api.
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/consumer
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/consumer
-    newTag: v1.173.1 # commit 054bf063b05d0949ec5b93d49f7dbb1a7f6be81b
+    newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   # identity: the identity service, the only workload holding the
   # identity-provider keys (OpenSpec change identity-service). Bumped with the
   # other backend images by bump-prod-pin.yml.
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/identity
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/identity
-    newTag: v1.173.1 # commit 054bf063b05d0949ec5b93d49f7dbb1a7f6be81b
+    newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   # worker: the workflow worker (OpenSpec change introduce-durable-workflows).
   # Bumped with the other backend images by bump-prod-pin.yml.
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/worker
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/worker
-    newTag: v1.173.1 # commit 054bf063b05d0949ec5b93d49f7dbb1a7f6be81b
+    newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/concert-discovery
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/concert-discovery
-    newTag: v1.173.1 # commit 054bf063b05d0949ec5b93d49f7dbb1a7f6be81b
+    newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/artist-image-sync
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/artist-image-sync
-    newTag: v1.173.1 # commit 054bf063b05d0949ec5b93d49f7dbb1a7f6be81b
+    newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/official-site-refresh
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/official-site-refresh
-    newTag: v1.173.1 # commit 054bf063b05d0949ec5b93d49f7dbb1a7f6be81b
+    newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   # musicbrainz-import (OpenSpec change mirror-musicbrainz-catalog), first
   # published with v1.174.0; bump-prod-pin.yml bumps it with the others.
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/musicbrainz-import
@@ -539,27 +539,27 @@ images:
     newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/artist-refresh
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/artist-refresh
-    newTag: v1.173.1 # commit 054bf063b05d0949ec5b93d49f7dbb1a7f6be81b
+    newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/sales-phase-discovery
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/sales-phase-discovery
-    newTag: v1.173.1 # commit 054bf063b05d0949ec5b93d49f7dbb1a7f6be81b
+    newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/sales-reminders
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/sales-reminders
-    newTag: v1.173.1 # commit 054bf063b05d0949ec5b93d49f7dbb1a7f6be81b
+    newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   # venue-coordinates-refresh (OpenSpec change globalize-venues). Bumped with
   # the other backend images by bump-prod-pin.yml.
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/venue-coordinates-refresh
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/venue-coordinates-refresh
-    newTag: v1.173.1 # commit 054bf063b05d0949ec5b93d49f7dbb1a7f6be81b
+    newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   # artist-hero-mirror: the daily CronJob that mirrors artist background images
   # (OpenSpec change serve-artist-hero-from-own-cdn). Bumped with the other
   # backend images by bump-prod-pin.yml.
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/artist-hero-mirror
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/artist-hero-mirror
-    newTag: v1.173.1 # commit 054bf063b05d0949ec5b93d49f7dbb1a7f6be81b
+    newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   # series-image-consumer: shipped from the shared backend AR repo
   # (backend/series-image-consumer). Pinned to the prod AR + semver tag; the
   # bump-prod-pin workflow keeps this in lock-step with the other backend images.
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/series-image-consumer
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/series-image-consumer
-    newTag: v1.173.1 # commit 054bf063b05d0949ec5b93d49f7dbb1a7f6be81b
+    newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
