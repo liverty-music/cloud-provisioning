@@ -27,7 +27,6 @@ export interface GcpArgs {
 	displayName: string
 	environment: Environment
 	gcpConfig: GcpConfig
-	lastFmApiKey?: pulumi.Output<string>
 	fanartTvApiKey?: pulumi.Output<string>
 	/** PostHog Cloud EU public project API key for the backend
 	 *  analytics-consumer workload. When set in ESC, stored in Secret
@@ -214,7 +213,6 @@ export class Gcp {
 			displayName,
 			environment,
 			gcpConfig,
-			lastFmApiKey,
 			fanartTvApiKey,
 			posthogProjectApiKey,
 			geminiSearchApiKey,
@@ -547,14 +545,6 @@ export class Gcp {
 				],
 				zitadelLoginArtifactRegistry,
 				secrets: [
-					...(lastFmApiKey
-						? [
-								{
-									name: 'lastfm-api-key',
-									value: lastFmApiKey,
-								},
-							]
-						: []),
 					...(gcpConfig.postgresAdminPassword
 						? [
 								{
