@@ -310,11 +310,14 @@ export class ObjectStorageComponent extends pulumi.ComponentResource {
 				enableCdn: true,
 				cdnPolicy: {
 					cacheMode: 'CACHE_ALL_STATIC',
-					// 1 year — matches the series covers' immutable Cache-Control,
-					// for a response that carries none. No maxTtl: the API returning
-					// 0 for it made every `pulumi up` report a diff.
+					// 1 year — matches the series covers' immutable Cache-Control.
+					// `defaultTtl` and `clientTtl` apply to a response with no
+					// max-age. `maxTtl` caps an origin max-age at the edge, and
+					// CACHE_ALL_STATIC would otherwise cap it at 1 day, below the
+					// covers' year; a hero's own 1-day max-age is lower and wins.
 					defaultTtl: 31536000,
 					clientTtl: 31536000,
+					maxTtl: 31536000,
 				},
 				// Added by the load balancer to cached and uncached responses
 				// alike, so a `crossorigin` cover request never hits a cached
