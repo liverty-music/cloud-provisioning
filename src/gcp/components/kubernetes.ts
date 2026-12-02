@@ -6,7 +6,7 @@ import { ApiService, type GoogleApis } from '../services/api.js'
 import { IamService, Roles } from '../services/iam.js'
 
 export interface SecretConfig {
-	/** GCP Secret Manager secret name, e.g. 'lastfm-api-key'. */
+	/** GCP Secret Manager secret name, e.g. 'fanarttv-api-key'. */
 	name: string
 	/** The secret value to store. Pass as pulumi.secret() to ensure it is encrypted. */
 	value: pulumi.Input<string>

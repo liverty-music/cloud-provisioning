@@ -28,7 +28,6 @@ const displayName = 'Liverty Music'
 const config = new pulumi.Config('liverty-music')
 const githubConfig = config.requireObject('github') as GitHubConfig
 const gcpConfig = config.requireObject('gcp') as GcpConfig
-const lastFmApiKey = config.getSecret('lastFmApiKey')
 const fanartTvApiKey = config.getSecret('fanartTvApiKey')
 // PostHog Cloud EU public project API key, sourced via `esc env set
 // liverty-music/<env> pulumiConfig.posthogProjectApiKey "phc_..." --secret`.
@@ -328,7 +327,6 @@ const gcp = new Gcp({
 	displayName,
 	environment: env,
 	gcpConfig,
-	lastFmApiKey,
 	fanartTvApiKey,
 	posthogProjectApiKey,
 	geminiSearchApiKey,
