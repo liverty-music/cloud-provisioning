@@ -365,6 +365,10 @@ configMapGenerator:
   behavior: merge
   envs:
   - cronjob/official-site-refresh/configmap.env
+- name: musicbrainz-import-job-config
+  behavior: merge
+  envs:
+  - cronjob/musicbrainz-import/configmap.env
 - name: artist-refresh-job-config
   behavior: merge
   envs:
