@@ -150,6 +150,13 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 				displayName: 'Official Site Refresh',
 				appLabel: 'official-site-refresh',
 			},
+			// musicbrainz-import logs ERROR when a run fails (the dump could not be
+			// read, failed its checksum, changed format or would shrink the copy);
+			// the next day's run retries.
+			{
+				displayName: 'MusicBrainz Import',
+				appLabel: 'musicbrainz-import',
+			},
 			{ displayName: 'Event Consumer', appLabel: 'event-consumer' },
 			{
 				displayName: 'Concert Discovery',

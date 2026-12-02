@@ -426,6 +426,10 @@ configMapGenerator:
     behavior: merge
     envs:
       - cronjob/official-site-refresh/configmap.env
+  - name: musicbrainz-import-job-config
+    behavior: merge
+    envs:
+      - cronjob/musicbrainz-import/configmap.env
   - name: artist-refresh-job-config
     behavior: merge
     envs:
@@ -527,6 +531,11 @@ images:
     newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/official-site-refresh
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/official-site-refresh
+    newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
+  # musicbrainz-import (OpenSpec change mirror-musicbrainz-catalog), first
+  # published with v1.174.0; bump-prod-pin.yml bumps it with the others.
+  - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/musicbrainz-import
+    newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/musicbrainz-import
     newTag: v1.174.0 # commit 314b17173eb6cb24c091084ea83a848ff10ae046
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/artist-refresh
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/artist-refresh

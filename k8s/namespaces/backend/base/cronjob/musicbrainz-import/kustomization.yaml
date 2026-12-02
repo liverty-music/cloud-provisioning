@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+- cronjob.yaml
+
+labels:
+- includeSelectors: true
+  pairs:
+    app: musicbrainz-import
+
+images:
+- name: musicbrainz-import
+  newName: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/musicbrainz-import
+  newTag: latest
+
+configMapGenerator:
+- name: musicbrainz-import-job-config
+  envs:
+  - configmap.env
