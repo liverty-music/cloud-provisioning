@@ -91,8 +91,8 @@ export interface ObjectStorageArgs {
  *     fan web app can load covers with `crossorigin="anonymous"` and draw
  *     them into a canvas (virtual ticket share image). A GCS CORS rule would
  *     not work here: GCS adds the header only when the request carries
- *     `Origin`, the cache key ignores `Origin`, and `FORCE_CACHE_ALL` keeps
- *     whichever response was fetched first for a year, so a plain `<img>`
+ *     `Origin`, the cache key ignores `Origin`, and the edge keeps
+ *     whichever response was fetched first until it expires, so a plain `<img>`
  *     request could cache a response without the header. A header set on the
  *     backend bucket is added to cached and uncached responses alike. `*` is
  *     safe because the objects are public images served without cookies.
