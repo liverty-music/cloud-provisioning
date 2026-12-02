@@ -35,15 +35,20 @@ spec:
                 name: musicbrainz-import-job-config
             - secretRef:
                 name: backend-secrets
-            # The job holds about 2 GiB of parsed dump while it runs. GOMEMLIMIT
-            # (configmap.env) keeps the Go heap's garbage from adding to that:
-            # the measured peak was 3.1 GB with it and 5.25 GB without.
+            # The job holds about 2 GiB of parsed dump while it runs, and about
+            # 3.1 GiB while it writes the copy (GOMEMLIMIT in configmap.env keeps
+            # the Go heap's garbage out of that; without it the local peak was
+            # 5.25 GB). The first prod run, with a 3Gi request, was evicted
+            # after 27 minutes with 3.11 GiB in use ("node was low on resource:
+            # memory"): a Pod above its request is the first to go when the node
+            # is short. The request is therefore the measured peak plus 25%
+            # (rounded to 4Gi), and the limit leaves a GiB above it.
             resources:
               requests:
                 cpu: 500m
-                memory: 3Gi
+                memory: 4Gi
                 ephemeral-storage: 100Mi
               limits:
                 cpu: "1"
-                memory: 4Gi
+                memory: 5Gi
                 ephemeral-storage: 100Mi
