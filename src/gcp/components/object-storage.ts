@@ -293,8 +293,15 @@ export class ObjectStorageComponent extends pulumi.ComponentResource {
 		)
 
 		// Cloud CDN backend bucket over the private served bucket.
-		// `FORCE_CACHE_ALL` per Google's private-bucket-access guidance: objects
-		// are immutable, so cache everything at the edge.
+		// `CACHE_ALL_STATIC`: images are cached at the edge, and a response that
+		// carries a valid `max-age` keeps it; `defaultTtl` and `clientTtl` below
+		// apply only to responses without one. The backend sets Cache-Control on
+		// every object it writes (GCSStorer.Put): series covers are immutable for a
+		// year, and artist hero copies live for 1 day so that a removed image stops
+		// being served within a day. `FORCE_CACHE_ALL`, as this had before,
+		// replaced that header with the 1-year TTL and kept a deleted hero in the
+		// CDN and in browsers for a year (found in the first production run of
+		// artist-hero-mirror).
 		const backendBucket = new gcp.compute.BackendBucket(
 			'object-storage-backend-bucket',
 			{
@@ -302,12 +309,10 @@ export class ObjectStorageComponent extends pulumi.ComponentResource {
 				bucketName: bucket.name,
 				enableCdn: true,
 				cdnPolicy: {
-					cacheMode: 'FORCE_CACHE_ALL',
-					// 1 year — matches the backend's immutable Cache-Control.
-					// No maxTtl: with FORCE_CACHE_ALL "the TTL is always set to
-					// the default TTL; you can't set a max TTL" (Cloud CDN TTL
-					// overrides), and the API returning 0 for it made every
-					// `pulumi up` report a diff.
+					cacheMode: 'CACHE_ALL_STATIC',
+					// 1 year — matches the series covers' immutable Cache-Control,
+					// for a response that carries none. No maxTtl: the API returning
+					// 0 for it made every `pulumi up` report a diff.
 					defaultTtl: 31536000,
 					clientTtl: 31536000,
 				},
