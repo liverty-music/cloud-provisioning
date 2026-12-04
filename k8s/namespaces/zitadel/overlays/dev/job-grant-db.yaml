@@ -52,7 +52,7 @@ spec:
       # `ALTER DATABASE OWNER` — IAM users lack that privilege).
       - name: cloud-sql-proxy
         restartPolicy: Always
-        image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2@sha256:c01857183fd88d7f4366500f8f89e79206d5dba596d1b4eada8974082c162000
+        image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2@sha256:e2f76afa419dafa07229fdfe7dfaf5814f68c6e4b82658669ef187d90c9c55d0
         args:
         - --psc
         - --port=5432
