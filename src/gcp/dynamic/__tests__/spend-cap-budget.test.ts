@@ -65,7 +65,7 @@ beforeEach(() => {
 })
 
 describe('create', () => {
-	it('adopts a budget with the declared values without writing it', async () => {
+	it('lists the project budgets and adopts a matching one without writing it', async () => {
 		respond(200, {
 			budgets: [{ displayName: 'other' }],
 			nextPageToken: 't',
@@ -77,8 +77,8 @@ describe('create', () => {
 		})
 
 		expect(requests().map((r) => [r.method, r.url])).toEqual([
-			['GET', list],
-			['GET', `${list}?pageToken=t`],
+			['GET', `${list}?scope=projects%2F123`],
+			['GET', `${list}?scope=projects%2F123&pageToken=t`],
 		])
 	})
 

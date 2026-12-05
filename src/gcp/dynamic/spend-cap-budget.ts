@@ -8,6 +8,9 @@ import * as pulumi from '@pulumi/pulumi'
  *
  * - `create()` adopts the budget that already has the display name, because a
  *   dynamic resource cannot be imported. It writes only what differs.
+ * - It lists the budgets of the one project (`scope`). The deployment's
+ *   service account has no role on the billing account; project roles cover a
+ *   single-project budget only when the list is scoped to that project.
  * - `update()` patches the amount, thresholds and recipients. Cloud Billing
  *   refuses to edit an enforced cap, which fails the apply; see
  *   docs/runbooks/paid-api-limits.md.
@@ -133,16 +136,17 @@ async function findBudgets(inputs: SpendCapBudgetInputs): Promise<Budget[]> {
 	const found: Budget[] = []
 	let pageToken = ''
 	do {
-		const query = pageToken
-			? `?pageToken=${encodeURIComponent(pageToken)}`
-			: ''
+		const query = new URLSearchParams({
+			scope: `projects/${inputs.projectNumber}`,
+			...(pageToken ? { pageToken } : {}),
+		})
 		const page = await budgetApi<{
 			budgets?: Budget[]
 			nextPageToken?: string
 		}>(
 			inputs.accessToken,
 			'GET',
-			`billingAccounts/${inputs.billingAccount}/budgets${query}`,
+			`billingAccounts/${inputs.billingAccount}/budgets?${query}`,
 		)
 		found.push(
 			...(page.budgets ?? []).filter(

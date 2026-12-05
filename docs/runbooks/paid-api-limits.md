@@ -56,13 +56,19 @@ auth | curl -sf -H @- -H 'x-goog-user-project: liverty-music-prod' \
 Edit the program and apply it. For the Gemini spend cap:
 
 - Lift an enforced cap first, or the apply fails with the API's refusal.
-- To cap another project or service, change the display name too. With the old
-  name the apply fails, because the budget of that name counts something else.
+- To cap another service, change the display name too. With the old name the
+  apply fails, because the budget of that name counts something else.
+- Capping another project creates a new budget, even under the old name. The
+  old project's budget stays capped until it is deleted in the console.
 
 The spend cap is a dynamic resource because `@pulumi/gcp` has no spend cap
 field:
 
 - It adopts an existing budget by its display name.
+- The deployment's service account has no role on the billing account. It
+  reaches this budget through `roles/owner` on the project, which Google allows
+  for [single-project budgets](https://docs.cloud.google.com/billing/docs/how-to/budget-api-access-control),
+  so the budget must keep counting this project only.
 - Removing it from the program leaves the budget in place. Delete the budget in
   the console if the cap must go.
 - `pulumi refresh` does not read it, so a change made in the console is not
