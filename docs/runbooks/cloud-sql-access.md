@@ -18,7 +18,9 @@ overlay differs.
 
 - Ad-hoc read-only queries, schema inspection or data debugging in dev
   or prod.
-- Break-glass writes as the `postgres` superuser (see
+- Data fixes in schema `app`, as yourself (see
+  [Write as yourself](#write-as-yourself-with-app_writer)).
+- DDL and other administration as `postgres` (see
   [Break-glass login as `postgres`](#break-glass-login-as-postgres)).
 
 For integration tests and local development, use the Docker Compose
@@ -41,7 +43,8 @@ Postgres in the backend repository instead.
 - Human IAM users are **read-only** on every schema of the database:
   `app`, `dbos` (the workflow records) and `musicbrainz` (`USAGE` and
   `SELECT` on tables and sequences, plus default privileges for future
-  ones). Writes go through the `postgres` break-glass login.
+  ones). To change data in `app`, assume the role
+  [`app_writer`](#write-as-yourself-with-app_writer) in your own session.
 
 ## Prerequisites
 
@@ -110,10 +113,30 @@ A login token is valid for about one hour. It only matters when a
 token expires. Before reconnecting, run `gcloud sql generate-login-token`
 again. In GUI clients, update the saved password.
 
+## Write as yourself with `app_writer`
+
+Every human IAM user is a member of the role `app_writer` (backend migration
+`20261205094039_create_app_writer_role.sql`), which holds `SELECT`, `INSERT`,
+`UPDATE` and `DELETE` on schema `app`. The membership is not inherited: your
+session only reads until it assumes the role, and `session_user` and
+`pg_stat_activity` keep naming you. It cannot run DDL and has no access to
+`dbos`; change workflow records with the worker's `workflow` subcommands
+([`workflow-needs-admin.md`](workflow-needs-admin.md)).
+
+[Connect](#connect) as yourself, then assume the role for one transaction:
+
+```sql
+BEGIN;
+SET LOCAL ROLE app_writer;
+UPDATE ...;   -- check the row count it reports
+COMMIT;       -- or ROLLBACK
+```
+
+`SET LOCAL ROLE` ends with the transaction, so the session reads only again.
+
 ## Break-glass login as `postgres`
 
-Use the built-in `postgres` superuser only for writes or DDL that the
-read-only IAM login cannot do, such as a manual data fix,
+Use the built-in `postgres` user only for what `app_writer` cannot do: DDL,
 `DROP`/`CREATE DATABASE` during
 [Zitadel recovery](zitadel-break-glass.md#b-pulumi-admin-user-deleted-from-zitadel-no-sa-key-valid),
 or verifying a rotated admin password. It uses the same Pod; only the
@@ -133,7 +156,7 @@ kubectl delete -k k8s/tools/db-proxy/overlays/$ENV
 ```
 
 Connect to `dbname=postgres` instead when the target database itself
-must be dropped. Do not stay logged in as superuser longer than needed.
+must be dropped. Do not stay logged in as `postgres` longer than needed.
 
 ## Adding a developer
 
@@ -143,9 +166,9 @@ must be dropped. Do not stay logged in as superuser longer than needed.
    (dev `pulumi up` runs automatically). This creates the
    `CLOUD_IAM_USER` and grants `roles/cloudsql.instanceUser`.
 3. Log in as `postgres` ([break-glass](#break-glass-login-as-postgres))
-   and run the read-only grant once. It is the same block as the backend
-   migration `20261205081444_grant_human_iam_users_readonly_all_schemas.sql`,
-   and it is idempotent:
+   and run the grants once. They repeat the backend migrations
+   `20261205081444_grant_human_iam_users_readonly_all_schemas.sql` and
+   `20261205094039_create_app_writer_role.sql`, and are idempotent:
 
    ```sql
    DO $$
@@ -165,13 +188,15 @@ must be dropped. Do not stay logged in as superuser longer than needed.
          EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT SELECT ON TABLES TO %I', schema_name, human_role);
          EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT SELECT ON SEQUENCES TO %I', schema_name, human_role);
        END LOOP;
+       EXECUTE format('GRANT app_writer TO %I WITH INHERIT FALSE, SET TRUE', human_role);
      END LOOP;
    END
    $$;
    ```
 
 4. Have the developer follow [Connect](#connect) and check that
-   `SELECT` works and `INSERT` fails with `permission denied`.
+   `SELECT` works, `INSERT` fails with `permission denied`, and
+   `BEGIN; SET LOCAL ROLE app_writer; ROLLBACK;` succeeds.
 
 They also need cluster credentials that allow creating Pods in the
 `backend` namespace.
