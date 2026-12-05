@@ -721,7 +721,7 @@ jsonPayload.msg="dispute opened"`,
 		// publish-events-through-outbox, requirement "An announcement that
 		// cannot be delivered is reported").
 		//
-		// Entity operations record their announcements in the backend's outbox
+		// Entity behaviors record their announcements in the backend's outbox
 		// table in the transaction of the change; the forwarder in
 		// workflow-worker delivers each row to NATS JetStream and deletes it.
 		// The same `report-workflows-needing-admin` schedule sets, every 5
