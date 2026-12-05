@@ -41,9 +41,27 @@ kubectl exec deploy/workflow-worker -n backend -- \
 ```
 
 The `workflow` subcommands run in the worker's Pod, as its database identity
-(`fan-api`), the only role granted the workflow tables in schema `dbos`; the
-personal read-only `db-proxy` login ([cloud-sql-access.md](cloud-sql-access.md))
-cannot read them. Every subcommand prints JSON on stdout and logs on stderr.
+(`fan-api`), which may also change the workflow records. Every subcommand
+prints JSON on stdout and logs on stderr.
+
+To only read them, use the personal read-only `db-proxy` login
+([cloud-sql-access.md](cloud-sql-access.md)), which reads schema `dbos`
+without touching the worker:
+
+```sql
+SELECT workflow_uuid, name, status, queue_name, error,
+       to_timestamp(created_at / 1000.0) AS create_time,
+       to_timestamp(updated_at / 1000.0) AS change_time
+FROM dbos.workflow_status
+WHERE status IN ('ERROR', 'MAX_RECOVERY_ATTEMPTS_EXCEEDED', 'CANCELLED')
+ORDER BY created_at;
+
+-- The steps of one workflow (section 2).
+SELECT function_id, function_name, output, error, child_workflow_id
+FROM dbos.operation_outputs
+WHERE workflow_uuid = '<workflow_id>'
+ORDER BY function_id;
+```
 
 ## 2. Read its steps
 
