@@ -20,6 +20,7 @@ import { PostgresComponent } from './components/postgres.js'
 import { type GcpConfig, ProjectComponent } from './components/project.js'
 import { WorkloadIdentityComponent } from './components/workload-identity.js'
 import { ZitadelMonitoringComponent } from './components/zitadel-monitoring.js'
+import { SpendCapBudget } from './dynamic/spend-cap-budget.js'
 import { RegionNames, Regions } from './region.js'
 
 export interface GcpArgs {
@@ -983,34 +984,34 @@ export class Gcp {
 		}
 
 		// 9. Cost Guardrails (all envs).
-		// Runs in any env that has `gcpConfig.billingAlertEmail` seeded in
-		// ESC. Per `refactor-unify-env-dispatch` D4, no env-gated wrapper.
-		// Live in prod since 2026-05-15 (ESC `billingAlertEmail` and
-		// `budgetAmountJpy: '10000'`). This budget only alerts; the hard caps
-		// on paid APIs are the Places quotas and the Gemini spend cap in §10.
-		if (gcpConfig.billingAlertEmail) {
-			// Cloud Billing Budget needs `billingbudgets.googleapis.com`
-			// enabled on the consuming project. The `gcp.billing.Budget`
-			// resource itself doesn't have an implicit dependency on the
-			// API, so we declare it explicitly and dependsOn-link below.
-			// First prod up of this block on 2026-05-15 failed at
-			// `gcp.billing.Budget` because the API wasn't yet enabled;
-			// codifying the API enable here is the IaC fix.
-			const billingBudgetsApi = new gcp.projects.Service(
-				'billingbudgets',
-				{
-					project: this.projectId,
-					service: 'billingbudgets.googleapis.com',
-					// Mirrors `ApiService` — dev gets `false` to avoid
-					// re-enable latency on shutdown/restart cycles; prod
-					// gets `true` so a clean `pulumi destroy` flips the
-					// API off and `gcloud projects delete` can finish
-					// without a manual `gcloud services disable` pass.
-					disableOnDestroy: environment !== 'dev',
-				},
-				{ parent: this.project },
-			)
+		// The project budget runs in any env that has
+		// `gcpConfig.billingAlertEmail` seeded in ESC (prod: `budgetAmountJpy:
+		// '10000'`) and only alerts. The hard caps on paid APIs are the Gemini
+		// spend cap below and the Places quotas in §10; see
+		// docs/runbooks/paid-api-limits.md.
+		// Cloud Billing Budget needs `billingbudgets.googleapis.com`
+		// enabled on the consuming project. The `gcp.billing.Budget`
+		// resource itself doesn't have an implicit dependency on the
+		// API, so we declare it explicitly and dependsOn-link below.
+		// First prod up of this block on 2026-05-15 failed at
+		// `gcp.billing.Budget` because the API wasn't yet enabled;
+		// codifying the API enable here is the IaC fix.
+		const billingBudgetsApi = new gcp.projects.Service(
+			'billingbudgets',
+			{
+				project: this.projectId,
+				service: 'billingbudgets.googleapis.com',
+				// Mirrors `ApiService` — dev gets `false` to avoid
+				// re-enable latency on shutdown/restart cycles; prod
+				// gets `true` so a clean `pulumi destroy` flips the
+				// API off and `gcloud projects delete` can finish
+				// without a manual `gcloud services disable` pass.
+				disableOnDestroy: environment !== 'dev',
+			},
+			{ parent: this.project },
+		)
 
+		if (gcpConfig.billingAlertEmail) {
 			const billingEmailChannel = new gcp.monitoring.NotificationChannel(
 				'billing-alert-email',
 				{
@@ -1051,6 +1052,29 @@ export class Gcp {
 							billingEmailChannel.name,
 						],
 					},
+				},
+				{ parent: this.project, dependsOn: [billingBudgetsApi] },
+			)
+		}
+
+		// The Gemini API's monthly spend cap: Cloud Billing refuses further
+		// calls once the month's gross cost reaches it. prod only.
+		if (environment === 'prod') {
+			new SpendCapBudget(
+				'gemini-spend-cap',
+				{
+					accessToken: pulumi.secret(
+						gcp.organizations.getClientConfigOutput({
+							parent: this.project,
+						}).accessToken,
+					),
+					billingAccount: gcpConfig.billingAccount,
+					projectNumber: this.project.number,
+					// "Gemini API" in the Cloud Billing catalog.
+					serviceId: 'AEFD-7695-64FA',
+					displayName: `liverty-music-${environment} Gemini API spend cap`,
+					amountJpy: '5500',
+					thresholdPercents: [0.5, 0.8, 1],
 				},
 				{ parent: this.project, dependsOn: [billingBudgetsApi] },
 			)
@@ -1183,11 +1207,6 @@ export class Gcp {
 					{ parent: this.project, dependsOn: [cloudQuotasApi] },
 				)
 			}
-
-			// The Gemini API's monthly spend cap (¥4,000, prod) lives outside
-			// IaC as the Cloud Billing budget "liverty-music-prod Gemini API
-			// spend cap" on `gcpConfig.billingAccount`: neither `gcp.billing.Budget` (provider 10.1.0) nor gcloud can set
-			// a spend cap yet. Import it here once the provider can.
 		}
 	}
 }
