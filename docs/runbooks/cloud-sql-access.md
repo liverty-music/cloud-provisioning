@@ -38,9 +38,10 @@ Postgres in the backend repository instead.
 - The Pod is not managed by ArgoCD. It ends itself after two hours
   (`activeDeadlineSeconds: 7200`) and runs on Spot, so a preemption also
   ends it.
-- Human IAM users are **read-only** on the `app` schema (`USAGE` and
+- Human IAM users are **read-only** on every schema of the database:
+  `app`, `dbos` (the workflow records) and `musicbrainz` (`USAGE` and
   `SELECT` on tables and sequences, plus default privileges for future
-  tables). Writes go through the `postgres` break-glass login.
+  ones). Writes go through the `postgres` break-glass login.
 
 ## Prerequisites
 
@@ -143,23 +144,27 @@ must be dropped. Do not stay logged in as superuser longer than needed.
    `CLOUD_IAM_USER` and grants `roles/cloudsql.instanceUser`.
 3. Log in as `postgres` ([break-glass](#break-glass-login-as-postgres))
    and run the read-only grant once. It is the same block as the backend
-   migration, and it is idempotent:
+   migration `20261205081444_grant_human_iam_users_readonly_all_schemas.sql`,
+   and it is idempotent:
 
    ```sql
    DO $$
    DECLARE
      human_role TEXT;
+     schema_name TEXT;
    BEGIN
      -- Human IAM users only: emails, but not Workload Identity SAs (*.iam).
      FOR human_role IN
        SELECT rolname FROM pg_roles
        WHERE rolname LIKE '%@%' AND rolname NOT LIKE '%.iam'
      LOOP
-       EXECUTE format('GRANT USAGE ON SCHEMA app TO %I', human_role);
-       EXECUTE format('GRANT SELECT ON ALL TABLES IN SCHEMA app TO %I', human_role);
-       EXECUTE format('GRANT SELECT ON ALL SEQUENCES IN SCHEMA app TO %I', human_role);
-       EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA app GRANT SELECT ON TABLES TO %I', human_role);
-       EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA app GRANT SELECT ON SEQUENCES TO %I', human_role);
+       FOREACH schema_name IN ARRAY ARRAY['app', 'dbos', 'musicbrainz'] LOOP
+         EXECUTE format('GRANT USAGE ON SCHEMA %I TO %I', schema_name, human_role);
+         EXECUTE format('GRANT SELECT ON ALL TABLES IN SCHEMA %I TO %I', schema_name, human_role);
+         EXECUTE format('GRANT SELECT ON ALL SEQUENCES IN SCHEMA %I TO %I', schema_name, human_role);
+         EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT SELECT ON TABLES TO %I', schema_name, human_role);
+         EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT SELECT ON SEQUENCES TO %I', schema_name, human_role);
+       END LOOP;
      END LOOP;
    END
    $$;
