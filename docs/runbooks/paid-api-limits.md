@@ -63,6 +63,10 @@ The spend cap is a dynamic resource because `@pulumi/gcp` has no spend cap
 field:
 
 - It adopts an existing budget by its display name.
+- The deployment's service account has no role on the billing account. It
+  reaches this budget through `roles/owner` on the project, which Google allows
+  for [single-project budgets](https://docs.cloud.google.com/billing/docs/how-to/budget-api-access-control),
+  so the budget must keep counting this project only.
 - Removing it from the program leaves the budget in place. Delete the budget in
   the console if the cap must go.
 - `pulumi refresh` does not read it, so a change made in the console is not
