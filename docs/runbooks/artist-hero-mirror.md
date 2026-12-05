@@ -145,8 +145,8 @@ Use this when an image must stop being served now (a takedown request, or an
 image the catalog still lists). The job's own removal path does the work; you
 only make the job see the image as no longer listed.
 
-1. Log in as `postgres` ([`cloud-sql-access.md`](cloud-sql-access.md),
-   "Break-glass login as `postgres`"; set `search_path` to `app`).
+1. Connect as yourself and write with `app_writer`
+   ([`cloud-sql-access.md`](cloud-sql-access.md#write-as-yourself-with-app_writer)).
 2. Check that the `WHERE` below finds exactly the one artist you mean:
 
    ```sql
@@ -157,6 +157,8 @@ only make the job see the image as no longer listed.
 3. Take that image out of the artist's cached background list:
 
    ```sql
+   BEGIN;
+   SET LOCAL ROLE app_writer;
    UPDATE artists
    SET fanart = jsonb_set(
          fanart, '{artistbackground}',
@@ -164,6 +166,7 @@ only make the job see the image as no longer listed.
                    FROM jsonb_array_elements(fanart->'artistbackground') e
                    WHERE e->>'id' <> '<fanart-image-id>'), '[]'::jsonb))
    WHERE id = '<artist-id>' AND hero_fanart_image_id = '<fanart-image-id>';
+   COMMIT;   -- after the UPDATE reports 1 row
    ```
 
    To leave the artist with no hero at all, empty the list instead:
