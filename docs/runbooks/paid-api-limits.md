@@ -53,8 +53,11 @@ auth | curl -sf -H @- -H 'x-goog-user-project: liverty-music-prod' \
 
 ## Change a value
 
-Edit the program and apply it. For the Gemini spend cap, lift an enforced cap
-first, or the apply fails with the API's refusal.
+Edit the program and apply it. For the Gemini spend cap:
+
+- Lift an enforced cap first, or the apply fails with the API's refusal.
+- To cap another project or service, change the display name too. With the old
+  name the apply fails, because the budget of that name counts something else.
 
 The spend cap is a dynamic resource because `@pulumi/gcp` has no spend cap
 field:

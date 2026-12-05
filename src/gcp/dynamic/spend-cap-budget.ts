@@ -193,7 +193,7 @@ export const spendCapBudgetProvider: pulumi.dynamic.ResourceProvider = {
 		}
 		if (scopeOf(existing) !== scopeOf(desired)) {
 			throw new Error(
-				`budget "${inputs.displayName}" counts ${scopeOf(existing)}, not ${scopeOf(desired)}`,
+				`budget "${inputs.displayName}" counts ${scopeOf(existing)}, not ${scopeOf(desired)}; delete it or change the display name`,
 			)
 		}
 		if (limitsOf(existing) !== limitsOf(desired)) {
