@@ -40,10 +40,11 @@ General Pulumi practice comes from the `pulumi` plugin skills enabled in `.claud
     - the providers, including the bridged ones in `sdks/` (for example `sdks/posthog/insight.ts`)
     - the service's REST API
     - the dynamic-resource precedents in `src/zitadel/dynamic/` and `src/posthog/dynamic/`
-  - A manual step is right only in three cases, and its runbook says which one applies:
+  - A manual step is right only in four cases, and its runbook says which one applies:
     - the service has no API (Data Studio reports)
     - the API refuses API keys (PostHog `integration:write`)
     - the action happens once (a backfill)
+    - the owner has decided to tune the setting by hand because it changes often and review adds little (the Gemini API spend cap, `docs/runbooks/paid-api-limits.md`). Only the owner makes this decision
 - **Repository visibility** is set per repository in `src/github/components/organization.ts` (`REPOSITORY_VISIBILITY`). Before changing it, follow `docs/runbooks/repository-visibility.md`.
 - Introduce a `ComponentResource` only after working out which resources outside it will need to reference its children. Moving an existing resource under a parent changes its URN and needs `aliases`. `Gcp` in `src/gcp/index.ts` stays a plain class on purpose.
 - Resource names are kebab-case. Regions and zones come from `src/gcp/region.ts`.
