@@ -108,6 +108,14 @@ export interface PostgresComponentArgs {
 	 */
 	seriesImageConsumerServiceAccountEmail?: pulumi.Input<string>
 	/**
+	 * artist-hero-mirror GCP SA email. When provided (workload up), a matching
+	 * IAM SQL user (artist-hero-mirror@<project>.iam) is created so the daily
+	 * CronJob authenticates as its OWN IAM DB user; it reads artists and records
+	 * hero_fanart_image_id. App-schema grants are applied by a separate backend
+	 * grant migration once this user exists.
+	 */
+	artistHeroMirrorServiceAccountEmail?: pulumi.Input<string>
+	/**
 	 * Human user emails that require IAM database authentication access.
 	 */
 	iamDatabaseUsers?: string[]
@@ -160,6 +168,7 @@ export class PostgresComponent extends pulumi.ComponentResource {
 			zitadelServiceAccountEmail,
 			fanApiServiceAccountEmail,
 			seriesImageConsumerServiceAccountEmail,
+			artistHeroMirrorServiceAccountEmail,
 			iamDatabaseUsers = [],
 			postgresAdminPassword,
 		} = args
@@ -221,11 +230,15 @@ export class PostgresComponent extends pulumi.ComponentResource {
 		//   series-image-consumer      1
 		//   always on                 21
 		//   CronJobs (UTC): sales-reminders (2) every 15 minutes; concert-discovery
-		//   (2) at 09:00; artist-image-sync (1) at 10:00; sales-phase-discovery (1)
-		//   at 12:00; official-site-refresh (1) and venue-coordinates-refresh (1)
-		//   together at 19:00; artist-refresh (1) at 20:00.
-		//   At the ceilings the worst overlap is 4 (sales-reminders with
-		//   concert-discovery at 09:00 or with the two 19:00 jobs), so 25 of 37.
+		//   (2) at 09:00; artist-image-sync (1) at 10:00; artist-hero-mirror (1) at
+		//   10:30; sales-phase-discovery (1) at 12:00; official-site-refresh (1) and venue-coordinates-refresh (1)
+		//   together at 19:00; artist-refresh (1) at 20:00; musicbrainz-import (1) at
+		//   18:00, which runs about 65 minutes and so is still running when the
+		//   two 19:00 jobs start.
+		//   At the ceilings the worst overlap is 5 (sales-reminders with the
+		//   import and the two 19:00 jobs), so 26 of 37. A run that lasts past
+		//   20:00 (activeDeadlineSeconds allows four hours) also meets
+		//   artist-refresh; that is one more connection (27 of 37).
 		//
 		// What exhausts the slots is a release, not the steady state. 7 days to
 		// 2026-11-25 averaged 12 connections for the application database and 4
@@ -600,6 +613,26 @@ export class PostgresComponent extends pulumi.ComponentResource {
 					'series-image-consumer',
 					{
 						name: seriesImageConsumerIamUserName,
+						project: project.projectId,
+						instance: instance.name,
+						type: 'CLOUD_IAM_SERVICE_ACCOUNT',
+					},
+					{ parent: this, dependsOn: [instance] },
+				)
+			}
+
+			// artist-hero-mirror IAM SQL user — only when its SA exists. The
+			// app-schema grants are applied by a backend grant migration that must
+			// run AFTER this user exists (pulumi up precedes the grant apply).
+			if (artistHeroMirrorServiceAccountEmail) {
+				const artistHeroMirrorIamUserName = pulumi
+					.output(artistHeroMirrorServiceAccountEmail)
+					.apply((email) => email.replace('.gserviceaccount.com', ''))
+
+				new gcp.sql.User(
+					'artist-hero-mirror',
+					{
+						name: artistHeroMirrorIamUserName,
 						project: project.projectId,
 						instance: instance.name,
 						type: 'CLOUD_IAM_SERVICE_ACCOUNT',

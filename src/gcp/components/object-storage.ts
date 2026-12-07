@@ -32,6 +32,11 @@ export interface ObjectStorageArgs {
 	 *  the binding logical names, so adding or removing one entry leaves the
 	 *  others' URNs unchanged. */
 	seriesImageConsumerSaEmails: Record<string, pulumi.Input<string>>
+	/** GCP Service Account email of the artist-hero-mirror CronJob. Receives
+	 *  `roles/storage.objectAdmin` bucket-scoped on the SERVED bucket only (it
+	 *  writes and deletes `cdn/artists/{artist_id}/{image_id}/{width}.webp`);
+	 *  nothing on the internal bucket. */
+	artistHeroMirrorSaEmail: pulumi.Input<string>
 	/** GCP Service Account email for the admin-console-api workload. Receives
 	 *  `roles/storage.objectUser` bucket-scoped on BOTH buckets so the admin
 	 *  `OrganizerService.Delete` can remove a deleted Organizer's originals and
@@ -86,8 +91,8 @@ export interface ObjectStorageArgs {
  *     fan web app can load covers with `crossorigin="anonymous"` and draw
  *     them into a canvas (virtual ticket share image). A GCS CORS rule would
  *     not work here: GCS adds the header only when the request carries
- *     `Origin`, the cache key ignores `Origin`, and `FORCE_CACHE_ALL` keeps
- *     whichever response was fetched first for a year, so a plain `<img>`
+ *     `Origin`, the cache key ignores `Origin`, and the edge keeps
+ *     whichever response was fetched first until it expires, so a plain `<img>`
  *     request could cache a response without the header. A header set on the
  *     backend bucket is added to cached and uncached responses alike. `*` is
  *     safe because the objects are public images served without cookies.
@@ -113,6 +118,7 @@ export class ObjectStorageComponent extends pulumi.ComponentResource {
 			location,
 			organizerConsoleApiSaEmail,
 			seriesImageConsumerSaEmails,
+			artistHeroMirrorSaEmail,
 			adminConsoleApiSaEmail,
 			cloudflareConfig,
 		} = args
@@ -236,6 +242,20 @@ export class ObjectStorageComponent extends pulumi.ComponentResource {
 			)
 		}
 
+		// artist-hero-mirror read/write on the SERVED bucket only: it writes the
+		// hero copies and deletes the ones of a replaced or withdrawn image. It
+		// reads no original from the internal bucket, so nothing is granted
+		// there. Bucket-scoped only; no project-level storage role.
+		new gcp.storage.BucketIAMMember(
+			'object-storage-artist-hero-mirror-write',
+			{
+				bucket: bucket.name,
+				role: Roles.Storage.ObjectAdmin,
+				member: pulumi.interpolate`serviceAccount:${artistHeroMirrorSaEmail}`,
+			},
+			{ parent: this },
+		)
+
 		// organizer-console-api write on the internal bucket. GCS authorizes a
 		// V4 signed PUT against the SIGNER (this GSA, keyless via IAM
 		// SignBlob), so it needs object-create here. Bucket-scoped only.
@@ -273,8 +293,15 @@ export class ObjectStorageComponent extends pulumi.ComponentResource {
 		)
 
 		// Cloud CDN backend bucket over the private served bucket.
-		// `FORCE_CACHE_ALL` per Google's private-bucket-access guidance: objects
-		// are immutable, so cache everything at the edge.
+		// `CACHE_ALL_STATIC`: images are cached at the edge, and a response that
+		// carries a valid `max-age` keeps it; `defaultTtl` and `clientTtl` below
+		// apply only to responses without one. The backend sets Cache-Control on
+		// every object it writes (GCSStorer.Put): series covers are immutable for a
+		// year, and artist hero copies live for 1 day so that a removed image stops
+		// being served within a day. `FORCE_CACHE_ALL`, as this had before,
+		// replaced that header with the 1-year TTL and kept a deleted hero in the
+		// CDN and in browsers for a year (found in the first production run of
+		// artist-hero-mirror).
 		const backendBucket = new gcp.compute.BackendBucket(
 			'object-storage-backend-bucket',
 			{
@@ -282,14 +309,15 @@ export class ObjectStorageComponent extends pulumi.ComponentResource {
 				bucketName: bucket.name,
 				enableCdn: true,
 				cdnPolicy: {
-					cacheMode: 'FORCE_CACHE_ALL',
-					// 1 year — matches the backend's immutable Cache-Control.
-					// No maxTtl: with FORCE_CACHE_ALL "the TTL is always set to
-					// the default TTL; you can't set a max TTL" (Cloud CDN TTL
-					// overrides), and the API returning 0 for it made every
-					// `pulumi up` report a diff.
+					cacheMode: 'CACHE_ALL_STATIC',
+					// 1 year — matches the series covers' immutable Cache-Control.
+					// `defaultTtl` and `clientTtl` apply to a response with no
+					// max-age. `maxTtl` caps an origin max-age at the edge, and
+					// CACHE_ALL_STATIC would otherwise cap it at 1 day, below the
+					// covers' year; a hero's own 1-day max-age is lower and wins.
 					defaultTtl: 31536000,
 					clientTtl: 31536000,
+					maxTtl: 31536000,
 				},
 				// Added by the load balancer to cached and uncached responses
 				// alike, so a `crossorigin` cover request never hits a cached

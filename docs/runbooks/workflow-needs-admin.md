@@ -41,9 +41,27 @@ kubectl exec deploy/workflow-worker -n backend -- \
 ```
 
 The `workflow` subcommands run in the worker's Pod, as its database identity
-(`fan-api`), the only role granted the workflow tables in schema `dbos`; the
-personal read-only `db-proxy` login ([cloud-sql-access.md](cloud-sql-access.md))
-cannot read them. Every subcommand prints JSON on stdout and logs on stderr.
+(`fan-api`), which may also change the workflow records. Every subcommand
+prints JSON on stdout and logs on stderr.
+
+To only read them, use the personal read-only `db-proxy` login
+([cloud-sql-access.md](cloud-sql-access.md)), which reads schema `dbos`
+without touching the worker:
+
+```sql
+SELECT workflow_uuid, name, status, queue_name, error,
+       to_timestamp(created_at / 1000.0) AS create_time,
+       to_timestamp(updated_at / 1000.0) AS change_time
+FROM dbos.workflow_status
+WHERE status IN ('ERROR', 'MAX_RECOVERY_ATTEMPTS_EXCEEDED', 'CANCELLED')
+ORDER BY created_at;
+
+-- The steps of one workflow (section 2).
+SELECT function_id, function_name, output, error, child_workflow_id
+FROM dbos.operation_outputs
+WHERE workflow_uuid = '<workflow_id>'
+ORDER BY function_id;
+```
 
 ## 2. Read its steps
 
@@ -233,8 +251,11 @@ Releasing Settlement again, and a dispute on its Order waits for it.
      later sweep claims it again:
 
      ```sql
+     BEGIN;
+     SET LOCAL ROLE app_writer;
      UPDATE app.settlements SET status = 1, release_claim = NULL
      WHERE id = '<settlement>' AND status = 4 AND release_claim = '<claim>';
+     COMMIT;
      ```
 
    - **Some splits were paid and others were not**, with no transfer the steps
@@ -246,6 +267,7 @@ Releasing Settlement again, and a dispute on its Order waits for it.
 
      ```sql
      BEGIN;
+     SET LOCAL ROLE app_writer;
      UPDATE app.settlement_splits SET provider_payout_id = '<tr_...>'
      WHERE settlement_id = '<settlement>' AND payee_organizer_id = '<organizer>';
      UPDATE app.settlements
@@ -258,7 +280,7 @@ Releasing Settlement again, and a dispute on its Order waits for it.
      again: pay that split with a transfer from the Dashboard first, then record
      all of them.
 
-   The writes need the [break-glass login](cloud-sql-access.md#break-glass-login-as-postgres).
+   Write as yourself with [`app_writer`](cloud-sql-access.md#write-as-yourself-with-app_writer).
    Check that each `UPDATE` reports 1 row.
 4. Delete the failed `release:<claim>` workflow only once the Settlement is no
    longer Releasing (returned to Held, recorded, or Released by the fork): each
