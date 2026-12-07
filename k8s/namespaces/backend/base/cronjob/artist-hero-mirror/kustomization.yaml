@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+- cronjob.yaml
+- serviceaccount.yaml
+
+labels:
+- includeSelectors: true
+  pairs:
+    app: artist-hero-mirror
+
+images:
+- name: artist-hero-mirror
+  newName: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/artist-hero-mirror
+  newTag: latest
+
+configMapGenerator:
+- name: artist-hero-mirror-job-config
+  envs:
+  - configmap.env

@@ -141,14 +141,20 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 				excludeFilter: 'NOT jsonPayload.msg="workflow needs an admin"',
 			},
 			// CronJobs: they log ERROR only when a run fails, so a matching line
-			// is an incident, not a normal run. The deprecated-exporter stderr
-			// line that every run prints is excluded for all workloads below.
+			// is an incident, not a normal run.
 			{ displayName: 'Sales Reminders', appLabel: 'sales-reminders' },
 			{ displayName: 'Artist Image Sync', appLabel: 'artist-image-sync' },
 			{ displayName: 'Artist Refresh', appLabel: 'artist-refresh' },
 			{
 				displayName: 'Official Site Refresh',
 				appLabel: 'official-site-refresh',
+			},
+			// musicbrainz-import logs ERROR when a run fails (the dump could not be
+			// read, failed its checksum, changed format or would shrink the copy);
+			// the next day's run retries.
+			{
+				displayName: 'MusicBrainz Import',
+				appLabel: 'musicbrainz-import',
 			},
 			{ displayName: 'Event Consumer', appLabel: 'event-consumer' },
 			{
@@ -174,12 +180,17 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 				displayName: 'Series Image Consumer',
 				appLabel: 'series-image-consumer',
 			},
+			// artist-hero-mirror logs ERROR when a run fails (a storage or database
+			// write, or three consecutive failures that stop the run); an artist's
+			// unusable image is skipped with WARN. The next daily run retries.
+			{
+				displayName: 'Artist Hero Mirror',
+				appLabel: 'artist-hero-mirror',
+			},
 		]
 
 		// Lines that reach ERROR severity on a healthy run, shared by every
 		// workload (measured in prod logs 2026-11-11..25):
-		// - Every CronJob run prints the Google Cloud OpenTelemetry exporter
-		//   deprecation notice to stderr, which Cloud Logging ingests as ERROR.
 		// - On every rollout the API and consumer Pods log "error during
 		//   shutdown" because the final metrics flush reaches an otel-collector
 		//   that is already gone.
@@ -189,8 +200,7 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 		//   (seen 2026-11-23..28 on workflow-worker; backend#978). go-apperr's
 		//   interceptor does not see this line, so it is filtered here.
 		// All of these would page on each normal run or release.
-		const noiseFilter = `NOT textPayload:"Monitoring exporter for Go is deprecated"
-NOT (jsonPayload.msg="error during shutdown" AND jsonPayload.error:"failed to upload metrics")
+		const noiseFilter = `NOT (jsonPayload.msg="error during shutdown" AND jsonPayload.error:"failed to upload metrics")
 NOT (jsonPayload.msg="Error dequeuing workflows from queue" AND jsonPayload.error:"context canceled")`
 
 		this.alertPolicies = workloads.map(
@@ -707,7 +717,7 @@ jsonPayload.msg="dispute opened"`,
 		// publish-events-through-outbox, requirement "An announcement that
 		// cannot be delivered is reported").
 		//
-		// Entity operations record their announcements in the backend's outbox
+		// Entity behaviors record their announcements in the backend's outbox
 		// table in the transaction of the change; the forwarder in
 		// workflow-worker delivers each row to NATS JetStream and deletes it.
 		// The same `report-workflows-needing-admin` schedule sets, every 5

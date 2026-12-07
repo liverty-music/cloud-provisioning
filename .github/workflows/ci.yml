@@ -61,9 +61,14 @@ jobs:
       - name: Install Kustomize
         uses: imranismail/setup-kustomize@53f941b41dca13ed61874bbc6b4b6e1562877530 # v3
 
+      # Every download from a GitHub release retries: GitHub's release-assets
+      # host answers about 2% of requests with `618 jwt:expired`, and the next
+      # request succeeds (the same options as imjasonh/setup-crane). `-f` makes
+      # curl treat that status as an error to retry instead of saving its body
+      # as the file.
       - name: Install KubeLinter
         run: |
-          curl -sLO "https://github.com/stackrox/kube-linter/releases/latest/download/kube-linter-linux.tar.gz"
+          curl -fsSL --retry 5 --retry-delay 1 --retry-all-errors -O "https://github.com/stackrox/kube-linter/releases/latest/download/kube-linter-linux.tar.gz"
           tar -xzf kube-linter-linux.tar.gz
           sudo install kube-linter /usr/local/bin/
 
@@ -76,8 +81,8 @@ jobs:
           version="$(sed -n 's/^kubeconform = "\(.*\)"$/\1/p' .mise.toml)"
           test -n "$version"
           base="https://github.com/yannh/kubeconform/releases/download/v${version}"
-          curl -sSfLO "${base}/kubeconform-linux-amd64.tar.gz"
-          curl -sSfL "${base}/CHECKSUMS" | grep ' kubeconform-linux-amd64.tar.gz$' | sha256sum -c -
+          curl -fsSL --retry 5 --retry-delay 1 --retry-all-errors -O "${base}/kubeconform-linux-amd64.tar.gz"
+          curl -fsSL --retry 5 --retry-delay 1 --retry-all-errors "${base}/CHECKSUMS" | grep ' kubeconform-linux-amd64.tar.gz$' | sha256sum -c -
           tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
           sudo install kubeconform /usr/local/bin/
 

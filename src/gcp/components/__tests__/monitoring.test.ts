@@ -19,7 +19,12 @@ beforeAll(async () => {
 		'prod',
 		false,
 	)
-})
+	// Load the component (and the GCP SDK behind it) here, where the timeout is
+	// long, so that no test pays for it. The first test timed out at 5 s while
+	// the machine was busy (the file took 9 s); on a CI runner the whole file
+	// takes 1.3 s.
+	await import('../monitoring.js')
+}, 60_000)
 
 describe('Dispute Opened alert', () => {
 	it('notifies the admin of each "dispute opened" log line', async () => {

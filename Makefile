@@ -40,7 +40,7 @@ lint-k8s:
 		namespace=$$(echo "$$overlay" | cut -d'/' -f3); \
 		env=$$(basename "$$overlay"); \
 		echo "==> Rendering $$namespace ($$env)"; \
-		kustomize build --enable-helm --load-restrictor=LoadRestrictionsNone "$$overlay" > "/tmp/rendered/$${namespace}-$${env}.yaml" || exit 1; \
+		node scripts/kustomize-build.ts "$$overlay" "/tmp/rendered/$${namespace}-$${env}.yaml" || exit 1; \
 	done
 	kube-linter lint /tmp/rendered --config .kube-linter.yaml
 	node scripts/check-spot-nodeselector.ts /tmp/rendered

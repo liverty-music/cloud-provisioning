@@ -70,6 +70,11 @@ This project provisions and manages cloud resources for Liverty Music, including
    npm install
    ```
 
+   The PostHog provider is a local SDK (`sdks/posthog`) whose compiled `bin/`
+   is git-ignored. If `pulumi preview` fails with `SyntaxError: The
+   angle-bracket syntax for type assertions ... is not supported in type strip
+   mode`, `bin/` is missing or incomplete: run `pulumi install` to rebuild it.
+
 3. **Initialize Pulumi stacks:**
 
    ```bash

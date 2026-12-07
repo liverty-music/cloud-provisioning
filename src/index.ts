@@ -28,7 +28,6 @@ const displayName = 'Liverty Music'
 const config = new pulumi.Config('liverty-music')
 const githubConfig = config.requireObject('github') as GitHubConfig
 const gcpConfig = config.requireObject('gcp') as GcpConfig
-const lastFmApiKey = config.getSecret('lastFmApiKey')
 const fanartTvApiKey = config.getSecret('fanartTvApiKey')
 // PostHog Cloud EU public project API key, sourced via `esc env set
 // liverty-music/<env> pulumiConfig.posthogProjectApiKey "phc_..." --secret`.
@@ -328,7 +327,6 @@ const gcp = new Gcp({
 	displayName,
 	environment: env,
 	gcpConfig,
-	lastFmApiKey,
 	fanartTvApiKey,
 	posthogProjectApiKey,
 	geminiSearchApiKey,
@@ -448,6 +446,23 @@ const ciBotSecrets =
 			}
 		: undefined
 
+// Read-only org App credential (`liverty-music-ci-reader`) for the
+// `openspec-checks` job of `specification`, which clones the implementing
+// repositories. Repository-level secrets are singular per repo, so the prod
+// stack owns them, as for the ci-bot secrets above. Optional: absent until the
+// App is created and its credential is set in ESC
+// (`pulumiConfig.github.ciReaderAppId` / `...PrivateKey`); until then the job
+// clones anonymously. See docs/runbooks/ci-reader-app.md.
+const ciReaderSecrets =
+	env === 'prod' &&
+	githubConfig.ciReaderAppId &&
+	githubConfig.ciReaderAppPrivateKey
+		? {
+				CI_READER_APP_ID: githubConfig.ciReaderAppId,
+				CI_READER_APP_PRIVATE_KEY: githubConfig.ciReaderAppPrivateKey,
+			}
+		: undefined
+
 // Backend Repository
 new GitHubRepositoryComponent({
 	brandId,
@@ -498,6 +513,7 @@ new GitHubRepositoryComponent({
 	environment: env,
 	variables: sharedVariables,
 	requiredStatusCheckContexts: ['CI Success'],
+	repositorySecrets: ciReaderSecrets,
 })
 
 // Cloud Provisioning Repository
@@ -539,10 +555,9 @@ new GitHubRepositoryComponent({
 	// REPO-level secrets the `bump-prod-pin.yml` `repository_dispatch` path
 	// (empty environment) needs: the ci-bot App credential (to mint the push
 	// token) AND the prod WIF provider + SA (to authenticate `crane` for the
-	// provenance gate). Stored as SECRETS, not variables: the Pulumi GitHub
-	// token has Secrets:write but not Variables:write on the repo (the
-	// repo-variables API returns 403). The WIF provider + SA are not sensitive;
-	// masking in logs is a harmless side effect.
+	// provenance gate). Stored as SECRETS because the workflows read them as
+	// `secrets.*` (bump-prod-pin.yml, zitadel-login.yml). The WIF provider + SA
+	// are not sensitive; masking in logs is a harmless side effect.
 	repositorySecrets:
 		env === 'prod'
 			? {
