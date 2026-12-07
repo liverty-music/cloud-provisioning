@@ -12,3 +12,15 @@ describe('stripe webhook events', () => {
 		)
 	})
 })
+
+describe('follow plan subscription events', () => {
+	it('delivers every notice of a subscription: created, updated and deleted', () => {
+		expect(stripeWebhookEvents).toEqual(
+			expect.arrayContaining([
+				'customer.subscription.created',
+				'customer.subscription.updated',
+				'customer.subscription.deleted',
+			]),
+		)
+	})
+})

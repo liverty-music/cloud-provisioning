@@ -15,10 +15,18 @@ import { ProductAnalytics } from './posthog/components/product-analytics.js'
 import { WarehouseExport } from './posthog/components/warehouse-export.js'
 import { DeploymentSettingsComponent } from './pulumi-cloud/index.js'
 import {
+	StripeBillingPortalConfiguration,
 	StripePaymentMethodDomain,
 	StripePaymentMethodPreferences,
+	StripeProduct,
+	StripeRecurringPrice,
 	StripeWebhookEndpoint,
 } from './stripe/dynamic/index.js'
+import {
+	followPlanPaidTiers,
+	followPlanProductName,
+	planScreenUrl,
+} from './stripe/follow-plan.js'
 import { stripeWebhookEvents } from './stripe/webhook-events.js'
 import { SecretsComponent, Zitadel } from './zitadel/index.js'
 
@@ -161,7 +169,7 @@ const stripeWebhookEndpoint = stripeWebhookAdminKey
 				apiKey: stripeWebhookAdminKey,
 				url: stripeWebhookUrl,
 				description:
-					'Liverty Music — completed card authentications and charges, transfer, payout, refund and dispute events',
+					'Liverty Music — completed card authentications and charges, transfer, payout, refund, dispute and follow plan subscription events',
 				enabledEvents: stripeWebhookEvents,
 			},
 			// protect: true — deleting the endpoint stops Stripe delivering the
@@ -212,6 +220,51 @@ const stripeWalletPreferences =
 			})
 		: undefined
 export const stripeWalletAvailability = stripeWalletPreferences?.available
+
+// Follow plans (OpenSpec change `cap-follows-with-fan-plans`): the Product, the
+// monthly Prices of the paid tiers and the billing page configuration. Their
+// ids go to the backend's ConfigMap (STRIPE_FOLLOW_PLAN_*), which refuses to
+// start without them or when a Price differs from its tier table.
+//
+// Prod only, with `stripeSecretKey`, for the same reason as the wallet
+// settings above: the webhook admin key may write only webhook endpoints, and
+// the dev stack's `stripeSecretKey` is a restricted key that cannot write
+// Products, Prices or Billing Portal configurations. When dev runs again,
+// create them there with a secret key and set the dev ConfigMap ids
+// (docs/runbooks/stripe-follow-plans.md).
+const followPlanApiKey = env === 'prod' ? stripeSecretKey : undefined
+const followPlanProduct = followPlanApiKey
+	? new StripeProduct('stripe-follow-plan-product', {
+			apiKey: followPlanApiKey,
+			name: followPlanProductName,
+		})
+	: undefined
+export const stripeFollowPlanPriceIds = followPlanProduct
+	? Object.fromEntries(
+			followPlanPaidTiers.map(({ tier, resourceName, unitAmount }) => [
+				tier,
+				new StripeRecurringPrice(resourceName, {
+					apiKey: followPlanApiKey as pulumi.Output<string>,
+					productId: followPlanProduct.productId,
+					unitAmount,
+					currency: 'jpy',
+					interval: 'month',
+					taxBehavior: 'inclusive',
+					nickname: tier,
+				}).priceId,
+			]),
+		)
+	: undefined
+export const stripeFollowPlanBillingPortalConfigurationId = followPlanApiKey
+	? new StripeBillingPortalConfiguration(
+			'stripe-follow-plan-billing-portal',
+			{
+				apiKey: followPlanApiKey,
+				name: 'Follow plan: card and receipts only',
+				defaultReturnUrl: planScreenUrl(env),
+			},
+		).configurationId
+	: undefined
 
 // Consumed as STRIPE_WEBHOOK_SIGNING_SECRET by the fan-api deployment via the
 // ESO ExternalSecret (GSM secret id `stripe-webhook-signing-secret`).

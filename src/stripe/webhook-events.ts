@@ -22,4 +22,9 @@ export const stripeWebhookEvents: string[] = [
 	'transfer.reversed',
 	'payout.paid',
 	'payout.failed',
+	// A follow plan subscription that started, changed tier, failed a renewal
+	// or ended is synced to the fan's FollowPlan (cap-follows-with-fan-plans).
+	'customer.subscription.created',
+	'customer.subscription.updated',
+	'customer.subscription.deleted',
 ]
