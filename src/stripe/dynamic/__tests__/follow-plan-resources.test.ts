@@ -74,6 +74,7 @@ describe('recurringPriceProvider', () => {
 		interval: 'month' as const,
 		taxBehavior: 'inclusive' as const,
 		nickname: 'HALL',
+		followPlanTier: 'hall',
 	}
 
 	it('creates a monthly, tax-inclusive JPY Price', async () => {
@@ -90,6 +91,7 @@ describe('recurringPriceProvider', () => {
 				recurring: { interval: 'month' },
 				tax_behavior: 'inclusive',
 				nickname: 'HALL',
+				metadata: { follow_plan_tier: 'hall' },
 			},
 		})
 	})
@@ -115,6 +117,23 @@ describe('recurringPriceProvider', () => {
 		expect(result.replaces).toEqual([])
 	})
 
+	it('updates the tier metadata in place', async () => {
+		const result = await price.diff(
+			'price_1',
+			{ ...hall, priceId: 'price_1', followPlanTier: '' },
+			hall,
+		)
+		expect(result.changes).toBe(true)
+		expect(result.replaces).toEqual([])
+
+		mockedCall.mockResolvedValueOnce(ok({ id: 'price_1' }))
+		await price.update('price_1', { ...hall, priceId: 'price_1' }, hall)
+		expect(mockedCall.mock.calls[0]?.[0]).toMatchObject({
+			path: '/v1/prices/price_1',
+			body: { metadata: { follow_plan_tier: 'hall' } },
+		})
+	})
+
 	it('leaves a replaced Price active, so the backend can still use it', async () => {
 		await price.delete('price_1', { ...hall, priceId: 'price_1' })
 		expect(mockedCall).not.toHaveBeenCalled()
@@ -138,6 +157,8 @@ describe('recurringPriceProvider', () => {
 			priceId: 'price_1',
 		})
 		expect(result.props?.unitAmount).toBe(500)
+		// No metadata at Stripe: the next up puts the tier back.
+		expect(result.props?.followPlanTier).toBe('')
 	})
 })
 

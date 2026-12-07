@@ -23,6 +23,13 @@ export interface StripeRecurringPriceArgs {
 	taxBehavior: pulumi.Input<'inclusive' | 'exclusive'>
 	/** A name for the Price shown in the Dashboard, e.g. `HALL`. */
 	nickname: pulumi.Input<string>
+	/**
+	 * The follow plan tier the Price charges for, as the backend names it
+	 * (`hall`, `arena`), stored as the Price's `follow_plan_tier` metadata.
+	 * The backend reads it to know the tier of a subscription still on a
+	 * Price that was replaced, whose id is no longer configured.
+	 */
+	followPlanTier: pulumi.Input<string>
 }
 
 interface PriceInputs {
@@ -33,6 +40,7 @@ interface PriceInputs {
 	interval: 'day' | 'week' | 'month' | 'year'
 	taxBehavior: 'inclusive' | 'exclusive'
 	nickname: string
+	followPlanTier: string
 }
 
 interface PriceOutputs extends PriceInputs {
@@ -66,6 +74,7 @@ export const recurringPriceProvider: pulumi.dynamic.ResourceProvider = {
 				recurring: { interval: inputs.interval },
 				tax_behavior: inputs.taxBehavior,
 				nickname: inputs.nickname,
+				metadata: { follow_plan_tier: inputs.followPlanTier },
 			},
 		})
 		ensureOk(res, 'CreatePrice')
@@ -94,6 +103,7 @@ export const recurringPriceProvider: pulumi.dynamic.ResourceProvider = {
 			recurring?: { interval?: PriceInputs['interval'] } | null
 			tax_behavior?: PriceInputs['taxBehavior']
 			nickname?: string | null
+			metadata?: Record<string, string>
 		}
 		if (live.active === false) {
 			return { id: undefined, props: undefined }
@@ -108,6 +118,8 @@ export const recurringPriceProvider: pulumi.dynamic.ResourceProvider = {
 				interval: live.recurring?.interval ?? state.interval,
 				taxBehavior: live.tax_behavior ?? state.taxBehavior,
 				nickname: live.nickname ?? state.nickname,
+				// Empty when the metadata was removed, so the next up puts it back.
+				followPlanTier: live.metadata?.follow_plan_tier ?? '',
 			},
 		}
 	},
@@ -123,7 +135,8 @@ export const recurringPriceProvider: pulumi.dynamic.ResourceProvider = {
 		const changed =
 			replaces.length > 0 ||
 			olds.apiKey !== news.apiKey ||
-			olds.nickname !== news.nickname
+			olds.nickname !== news.nickname ||
+			olds.followPlanTier !== news.followPlanTier
 		// Create the new Price first; delete leaves the old one active, so the
 		// backend's configured Price keeps working until it is switched.
 		return { changes: changed, replaces, deleteBeforeReplace: false }
@@ -138,7 +151,10 @@ export const recurringPriceProvider: pulumi.dynamic.ResourceProvider = {
 			apiKey: news.apiKey,
 			method: 'POST',
 			path: `/v1/prices/${id}`,
-			body: { nickname: news.nickname },
+			body: {
+				nickname: news.nickname,
+				metadata: { follow_plan_tier: news.followPlanTier },
+			},
 		})
 		ensureOk(res, 'UpdatePrice')
 		return { outs: { ...news, priceId: id } }
