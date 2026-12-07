@@ -241,18 +241,21 @@ const followPlanProduct = followPlanApiKey
 	: undefined
 export const stripeFollowPlanPriceIds = followPlanProduct
 	? Object.fromEntries(
-			followPlanPaidTiers.map(({ tier, resourceName, unitAmount }) => [
-				tier,
-				new StripeRecurringPrice(resourceName, {
-					apiKey: followPlanApiKey as pulumi.Output<string>,
-					productId: followPlanProduct.productId,
-					unitAmount,
-					currency: 'jpy',
-					interval: 'month',
-					taxBehavior: 'inclusive',
-					nickname: tier,
-				}).priceId,
-			]),
+			followPlanPaidTiers.map(
+				({ tier, backendTier, resourceName, unitAmount }) => [
+					tier,
+					new StripeRecurringPrice(resourceName, {
+						apiKey: followPlanApiKey as pulumi.Output<string>,
+						productId: followPlanProduct.productId,
+						unitAmount,
+						currency: 'jpy',
+						interval: 'month',
+						taxBehavior: 'inclusive',
+						nickname: tier,
+						followPlanTier: backendTier,
+					}).priceId,
+				],
+			),
 		)
 	: undefined
 export const stripeFollowPlanBillingPortalConfigurationId = followPlanApiKey

@@ -8,11 +8,13 @@
 export const followPlanPaidTiers = [
 	{
 		tier: 'HALL',
+		backendTier: 'hall',
 		resourceName: 'stripe-follow-plan-hall-price',
 		unitAmount: 300,
 	},
 	{
 		tier: 'ARENA',
+		backendTier: 'arena',
 		resourceName: 'stripe-follow-plan-arena-price',
 		unitAmount: 700,
 	},
