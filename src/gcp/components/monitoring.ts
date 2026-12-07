@@ -141,8 +141,7 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 				excludeFilter: 'NOT jsonPayload.msg="workflow needs an admin"',
 			},
 			// CronJobs: they log ERROR only when a run fails, so a matching line
-			// is an incident, not a normal run. The deprecated-exporter stderr
-			// line that every run prints is excluded for all workloads below.
+			// is an incident, not a normal run.
 			{ displayName: 'Sales Reminders', appLabel: 'sales-reminders' },
 			{ displayName: 'Artist Image Sync', appLabel: 'artist-image-sync' },
 			{ displayName: 'Artist Refresh', appLabel: 'artist-refresh' },
