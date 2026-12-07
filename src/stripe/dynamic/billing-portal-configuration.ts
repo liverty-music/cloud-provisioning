@@ -110,8 +110,9 @@ export const billingPortalConfigurationProvider: pulumi.dynamic.ResourceProvider
 					name: live.name ?? state.name,
 					defaultReturnUrl:
 						live.default_return_url ?? state.defaultReturnUrl,
-					// Report what Stripe has, so a feature turned on in the
-					// Dashboard shows as a diff and the next up turns it off.
+					// Report what Stripe has, so after a refresh a feature
+					// turned on in the Dashboard shows as a diff and the
+					// following up turns it off. A plain up does not read it.
 					featuresEnabled: Object.fromEntries(
 						Object.keys(portalFeatures).map((feature) => [
 							feature,

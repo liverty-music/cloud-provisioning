@@ -17,6 +17,14 @@ The webhook endpoint also subscribes to `customer.subscription.created`, `.updat
 
 The ids are stack outputs (`stripeFollowPlanPriceIds`, `stripeFollowPlanBillingPortalConfigurationId`) and are copied into `k8s/namespaces/backend/overlays/prod/fan-api/configmap.env`. The backend refuses to start when one is missing, or when a Price's amount, currency, interval or tax behavior differs from its tier table.
 
+The billing page must never let a fan change or cancel the plan, because the app's keep picker would be skipped. A plain `pulumi up` does not read Stripe, so a feature turned on in the Dashboard is noticed only after a refresh of that one resource:
+
+```bash
+pulumi refresh -s prod --target 'urn:pulumi:prod::liverty-music::pulumi-nodejs:dynamic:Resource::stripe-follow-plan-billing-portal'
+```
+
+The next `pulumi up` then turns the feature off again. The owner runs both (prod is applied from the Pulumi Cloud console).
+
 They are created with `stripeSecretKey`, a secret key in prod. The webhook admin key may write only webhook endpoints, and the dev stack's `stripeSecretKey` is a restricted key that cannot write Products, Prices or Billing Portal configurations.
 
 ### Changing a price
