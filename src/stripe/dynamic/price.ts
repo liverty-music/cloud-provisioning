@@ -41,7 +41,7 @@ interface PriceOutputs extends PriceInputs {
 
 /**
  * The fields Stripe never lets change on a Price. A change to any of them
- * creates a new Price, and the old one is archived.
+ * creates a new Price; the old one stays active (see delete).
  */
 export const immutablePriceFields: (keyof PriceInputs)[] = [
 	'productId',
