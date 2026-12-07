@@ -192,8 +192,6 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 
 		// Lines that reach ERROR severity on a healthy run, shared by every
 		// workload (measured in prod logs 2026-11-11..25):
-		// - Every CronJob run prints the Google Cloud OpenTelemetry exporter
-		//   deprecation notice to stderr, which Cloud Logging ingests as ERROR.
 		// - On every rollout the API and consumer Pods log "error during
 		//   shutdown" because the final metrics flush reaches an otel-collector
 		//   that is already gone.
@@ -203,8 +201,7 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 		//   (seen 2026-11-23..28 on workflow-worker; backend#978). go-apperr's
 		//   interceptor does not see this line, so it is filtered here.
 		// All of these would page on each normal run or release.
-		const noiseFilter = `NOT textPayload:"Monitoring exporter for Go is deprecated"
-NOT (jsonPayload.msg="error during shutdown" AND jsonPayload.error:"failed to upload metrics")
+		const noiseFilter = `NOT (jsonPayload.msg="error during shutdown" AND jsonPayload.error:"failed to upload metrics")
 NOT (jsonPayload.msg="Error dequeuing workflows from queue" AND jsonPayload.error:"context canceled")`
 
 		this.alertPolicies = workloads.map(
