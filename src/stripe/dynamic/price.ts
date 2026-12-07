@@ -124,8 +124,8 @@ export const recurringPriceProvider: pulumi.dynamic.ResourceProvider = {
 			replaces.length > 0 ||
 			olds.apiKey !== news.apiKey ||
 			olds.nickname !== news.nickname
-		// Create the new Price before archiving the old one, so the backend's
-		// configured Price stays usable until it is switched.
+		// Create the new Price first; delete leaves the old one active, so the
+		// backend's configured Price keeps working until it is switched.
 		return { changes: changed, replaces, deleteBeforeReplace: false }
 	},
 
@@ -144,24 +144,21 @@ export const recurringPriceProvider: pulumi.dynamic.ResourceProvider = {
 		return { outs: { ...news, priceId: id } }
 	},
 
-	async delete(id: string, state: PriceOutputs): Promise<void> {
-		// Prices cannot be deleted at Stripe; archiving stops new subscriptions
-		// on it while existing ones keep renewing.
-		const res = await stripeApiCall({
-			apiKey: state.apiKey,
-			method: 'POST',
-			path: `/v1/prices/${id}`,
-			body: { active: false },
-		})
-		if (res.statusCode !== 404) ensureOk(res, 'ArchivePrice')
+	async delete(): Promise<void> {
+		// Prices cannot be deleted at Stripe. The old Price is left active:
+		// archiving it in the same run as the replacement would make Stripe
+		// refuse it while the backend's ConfigMap still names it, and the new
+		// id reaches the ConfigMap only after the run. Archive it in the
+		// Dashboard once the backend uses the new one, if at all
+		// (docs/runbooks/stripe-follow-plans.md).
 	},
 }
 
 /**
  * StripeRecurringPrice is a recurring Stripe Price. Stripe Prices are
  * immutable, so changing the amount, currency, interval, tax behavior or
- * Product creates a new Price (a new id the backend must be given) and
- * archives the old one.
+ * Product creates a new Price (a new id the backend must be given); the old
+ * one stays active at Stripe.
  */
 export class StripeRecurringPrice extends pulumi.dynamic.Resource {
 	public readonly priceId!: pulumi.Output<string>

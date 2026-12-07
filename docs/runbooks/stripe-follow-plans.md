@@ -21,7 +21,7 @@ They are created with `stripeSecretKey`, a secret key in prod. The webhook admin
 
 ### Changing a price
 
-Stripe Prices cannot change. Changing `unitAmount` in `src/stripe/follow-plan.ts` creates a new Price and archives the old one; existing subscriptions keep renewing on the old Price. Change the backend's tier table in the same release, then put the new id from `pulumi stack output stripeFollowPlanPriceIds` into the ConfigMap.
+Stripe Prices cannot change. Changing `unitAmount` in `src/stripe/follow-plan.ts` creates a new Price and leaves the old one active at Stripe, so the backend keeps working on the old id; existing subscriptions keep renewing on the old Price. After the prod `pulumi up`, put the new id from `pulumi stack output stripeFollowPlanPriceIds` into the ConfigMap in the same release as the backend's tier table change. Archive the old Price in the Dashboard afterwards if you want it hidden.
 
 ## Set by hand: failed payments
 

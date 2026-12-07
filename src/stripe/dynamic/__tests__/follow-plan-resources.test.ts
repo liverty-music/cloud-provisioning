@@ -115,13 +115,9 @@ describe('recurringPriceProvider', () => {
 		expect(result.replaces).toEqual([])
 	})
 
-	it('archives instead of deleting', async () => {
-		mockedCall.mockResolvedValueOnce(ok({ id: 'price_1' }))
+	it('leaves a replaced Price active, so the backend can still use it', async () => {
 		await price.delete('price_1', { ...hall, priceId: 'price_1' })
-		expect(mockedCall.mock.calls[0]?.[0]).toMatchObject({
-			path: '/v1/prices/price_1',
-			body: { active: false },
-		})
+		expect(mockedCall).not.toHaveBeenCalled()
 	})
 
 	it('reports what Stripe has, so a Dashboard edit shows as a diff', async () => {
@@ -146,6 +142,13 @@ describe('recurringPriceProvider', () => {
 })
 
 describe('billingPortalConfigurationProvider', () => {
+	const featuresEnabled = {
+		payment_method_update: true,
+		invoice_history: true,
+		customer_update: false,
+		subscription_update: false,
+		subscription_cancel: false,
+	}
 	const inputs = {
 		apiKey: 'sk',
 		name: 'Follow plan',
@@ -176,7 +179,7 @@ describe('billingPortalConfigurationProvider', () => {
 		mockedCall.mockResolvedValueOnce(ok({ id: 'bpc_1' }))
 		await portal.update(
 			'bpc_1',
-			{ ...inputs, configurationId: 'bpc_1' },
+			{ ...inputs, configurationId: 'bpc_1', featuresEnabled },
 			{ ...inputs, name: 'Renamed' },
 		)
 		expect(mockedCall.mock.calls[0]?.[0]).toMatchObject({
@@ -190,9 +193,48 @@ describe('billingPortalConfigurationProvider', () => {
 		})
 	})
 
+	it('shows a feature turned on in the Dashboard as a change', async () => {
+		mockedCall.mockResolvedValueOnce(
+			ok({
+				id: 'bpc_1',
+				active: true,
+				name: inputs.name,
+				default_return_url: inputs.defaultReturnUrl,
+				features: {
+					payment_method_update: { enabled: true },
+					invoice_history: { enabled: true },
+					customer_update: { enabled: false },
+					subscription_update: { enabled: false },
+					subscription_cancel: { enabled: true },
+				},
+			}),
+		)
+		const read = await portal.read('bpc_1', {
+			...inputs,
+			configurationId: 'bpc_1',
+			featuresEnabled,
+		})
+		expect(read.props?.featuresEnabled.subscription_cancel).toBe(true)
+		const diff = await portal.diff('bpc_1', read.props as never, inputs)
+		expect(diff.changes).toBe(true)
+	})
+
+	it('shows no change when Stripe matches', async () => {
+		const diff = await portal.diff(
+			'bpc_1',
+			{ ...inputs, configurationId: 'bpc_1', featuresEnabled },
+			inputs,
+		)
+		expect(diff.changes).toBe(false)
+	})
+
 	it('deactivates instead of deleting', async () => {
 		mockedCall.mockResolvedValueOnce(ok({ id: 'bpc_1' }))
-		await portal.delete('bpc_1', { ...inputs, configurationId: 'bpc_1' })
+		await portal.delete('bpc_1', {
+			...inputs,
+			configurationId: 'bpc_1',
+			featuresEnabled,
+		})
 		expect(mockedCall.mock.calls[0]?.[0]).toMatchObject({
 			path: '/v1/billing_portal/configurations/bpc_1',
 			body: { active: false },

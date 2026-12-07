@@ -19,6 +19,23 @@ interface ConfigurationInputs {
 
 interface ConfigurationOutputs extends ConfigurationInputs {
 	configurationId: string
+	/** Whether each managed feature is on, as Stripe reports it. */
+	featuresEnabled: Record<string, boolean>
+}
+
+/** The features of the billing page and whether each is on. */
+export const portalFeatures: Record<string, boolean> = {
+	payment_method_update: true,
+	invoice_history: true,
+	customer_update: false,
+	subscription_update: false,
+	subscription_cancel: false,
+}
+
+function sameFeatures(a: Record<string, boolean> | undefined): boolean {
+	return Object.entries(portalFeatures).every(
+		([feature, enabled]) => a?.[feature] === enabled,
+	)
 }
 
 /**
@@ -32,13 +49,12 @@ export function portalBody(
 	return {
 		name: inputs.name,
 		default_return_url: inputs.defaultReturnUrl,
-		features: {
-			payment_method_update: { enabled: true },
-			invoice_history: { enabled: true },
-			customer_update: { enabled: false },
-			subscription_update: { enabled: false },
-			subscription_cancel: { enabled: false },
-		},
+		features: Object.fromEntries(
+			Object.entries(portalFeatures).map(([feature, enabled]) => [
+				feature,
+				{ enabled },
+			]),
+		),
 	}
 }
 
@@ -57,7 +73,11 @@ export const billingPortalConfigurationProvider: pulumi.dynamic.ResourceProvider
 			const created = JSON.parse(res.body) as { id: string }
 			return {
 				id: created.id,
-				outs: { ...inputs, configurationId: created.id },
+				outs: {
+					...inputs,
+					configurationId: created.id,
+					featuresEnabled: { ...portalFeatures },
+				},
 			}
 		},
 
@@ -78,6 +98,7 @@ export const billingPortalConfigurationProvider: pulumi.dynamic.ResourceProvider
 				active?: boolean
 				name?: string | null
 				default_return_url?: string | null
+				features?: Record<string, { enabled?: boolean }>
 			}
 			if (live.active === false) {
 				return { id: undefined, props: undefined }
@@ -89,6 +110,14 @@ export const billingPortalConfigurationProvider: pulumi.dynamic.ResourceProvider
 					name: live.name ?? state.name,
 					defaultReturnUrl:
 						live.default_return_url ?? state.defaultReturnUrl,
+					// Report what Stripe has, so a feature turned on in the
+					// Dashboard shows as a diff and the next up turns it off.
+					featuresEnabled: Object.fromEntries(
+						Object.keys(portalFeatures).map((feature) => [
+							feature,
+							live.features?.[feature]?.enabled === true,
+						]),
+					),
 				},
 			}
 		},
@@ -102,7 +131,8 @@ export const billingPortalConfigurationProvider: pulumi.dynamic.ResourceProvider
 				changes:
 					olds.apiKey !== news.apiKey ||
 					olds.name !== news.name ||
-					olds.defaultReturnUrl !== news.defaultReturnUrl,
+					olds.defaultReturnUrl !== news.defaultReturnUrl ||
+					!sameFeatures(olds.featuresEnabled),
 				replaces: [],
 				deleteBeforeReplace: false,
 			}
@@ -113,8 +143,8 @@ export const billingPortalConfigurationProvider: pulumi.dynamic.ResourceProvider
 			_olds: ConfigurationOutputs,
 			news: ConfigurationInputs,
 		): Promise<pulumi.dynamic.UpdateResult<ConfigurationOutputs>> {
-			// Sends the features too, so a feature turned on in the Dashboard is
-			// turned off again on the next up.
+			// Sends the features too, so a feature changed in the Dashboard or
+			// in portalFeatures is set again.
 			const res = await stripeApiCall({
 				apiKey: news.apiKey,
 				method: 'POST',
@@ -122,7 +152,13 @@ export const billingPortalConfigurationProvider: pulumi.dynamic.ResourceProvider
 				body: portalBody(news),
 			})
 			ensureOk(res, 'UpdateBillingPortalConfiguration')
-			return { outs: { ...news, configurationId: id } }
+			return {
+				outs: {
+					...news,
+					configurationId: id,
+					featuresEnabled: { ...portalFeatures },
+				},
+			}
 		},
 
 		async delete(id: string, state: ConfigurationOutputs): Promise<void> {
@@ -154,7 +190,7 @@ export class StripeBillingPortalConfiguration extends pulumi.dynamic.Resource {
 		super(
 			billingPortalConfigurationProvider,
 			name,
-			{ ...args, configurationId: undefined },
+			{ ...args, configurationId: undefined, featuresEnabled: undefined },
 			opts,
 		)
 	}
