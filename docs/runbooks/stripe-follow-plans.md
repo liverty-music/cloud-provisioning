@@ -1,0 +1,51 @@
+# Stripe follow plans
+
+Fans pay for a bigger follow plan (HALL 300 JPY, ARENA 700 JPY a month, tax included) through a Stripe Subscription. This runbook says which Stripe settings the plans need, which of them this program manages, and the one setting that is made by hand. OpenSpec change: `cap-follows-with-fan-plans`.
+
+## What this program manages
+
+`src/index.ts` creates, in the prod stack only:
+
+| Resource | What it is | Backend setting |
+|---|---|---|
+| `stripe-follow-plan-product` | the Product the plan Prices charge for | none |
+| `stripe-follow-plan-hall-price` | HALL, 300 JPY, monthly, tax inclusive | `STRIPE_FOLLOW_PLAN_HALL_PRICE_ID` |
+| `stripe-follow-plan-arena-price` | ARENA, 700 JPY, monthly, tax inclusive | `STRIPE_FOLLOW_PLAN_ARENA_PRICE_ID` |
+| `stripe-follow-plan-billing-portal` | the billing page: update the card and read receipts only, back link to the Plan screen | `STRIPE_FOLLOW_PLAN_BILLING_PORTAL_CONFIGURATION_ID` |
+
+The webhook endpoint also subscribes to `customer.subscription.created`, `.updated` and `.deleted` (`src/stripe/webhook-events.ts`).
+
+The ids are stack outputs (`stripeFollowPlanPriceIds`, `stripeFollowPlanBillingPortalConfigurationId`) and are copied into `k8s/namespaces/backend/overlays/prod/fan-api/configmap.env`. The backend refuses to start when one is missing, or when a Price's amount, currency, interval or tax behavior differs from its tier table.
+
+They are created with `stripeSecretKey`, a secret key in prod. The webhook admin key may write only webhook endpoints, and the dev stack's `stripeSecretKey` is a restricted key that cannot write Products, Prices or Billing Portal configurations.
+
+### Changing a price
+
+Stripe Prices cannot change. Changing `unitAmount` in `src/stripe/follow-plan.ts` creates a new Price and archives the old one; existing subscriptions keep renewing on the old Price. Change the backend's tier table in the same release, then put the new id from `pulumi stack output stripeFollowPlanPriceIds` into the ConfigMap.
+
+## Set by hand: failed payments
+
+Why by hand: Stripe has no API for the subscription retry and failed-payment email settings; they exist only in the Dashboard (the first case in AGENTS.md, "the service has no API").
+
+Do this once in every Stripe account the plans run on (the prod stack's `pannpers.dev sandbox`, and the `dev` sandbox when dev runs again):
+
+1. Dashboard → Settings → Billing → **Subscriptions and emails** → **Manage failed payments for subscriptions**.
+2. Retries: turn on **Smart Retries**.
+3. **If all retries for a payment fail**: choose **Cancel the subscription**. The backend then receives `customer.subscription.deleted` and returns the fan to LIVE HOUSE, keeping the artists by hype level.
+4. Under **Email customers**, turn on **Send emails when card payments fail**.
+5. Save.
+
+Verify by reading the same page again, and record the date below.
+
+| Account | Set on | By |
+|---|---|---|
+| `pannpers.dev sandbox` (prod stack) | | |
+| `dev` sandbox | not yet (dev stopped) | |
+
+## When dev runs again
+
+1. Put a secret key (`sk_test_…`) of the `dev` sandbox into ESC `liverty-music/dev` `pulumiConfig.stripeSecretKey`, or extend `followPlanApiKey` in `src/index.ts` to dev with such a key.
+2. Remove the `env === 'prod'` condition from `followPlanApiKey`, run `pulumi up -s dev`, and copy the three ids into `k8s/namespaces/backend/overlays/dev/fan-api/configmap.env`.
+3. Make the failed-payment settings above in the `dev` sandbox.
+
+Until then the dev backend has no follow plan ids and refuses to start; dev is stopped (`workloadEnabled: false`).
