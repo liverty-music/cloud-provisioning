@@ -499,11 +499,11 @@ jsonPayload.reason=~"TransientErr|BackoffLimitExceeded"`,
 						conditionThreshold: {
 							// GCP requires a `resource.type` restriction on threshold
 							// filters. The otel-collector `googlecloud` exporter lands
-							// this OTLP gauge on the `generic_node` monitored resource
-							// (confirmed against the live prod time series), so pin it —
+							// this OTLP gauge on the `generic_task` monitored resource,
+							// because the backend names its service and instance, so pin it —
 							// omitting it fails at apply time with HTTP 400 even though
 							// `pulumi preview` passes.
-							filter: 'metric.type="workload.googleapis.com/backend_goroutine_leak_count" AND resource.type="generic_node"',
+							filter: 'metric.type="workload.googleapis.com/backend_goroutine_leak_count" AND resource.type="generic_task"',
 							aggregations: [
 								{
 									alignmentPeriod: '600s', // 10-minute sustain window
@@ -566,7 +566,7 @@ jsonPayload.reason=~"TransientErr|BackoffLimitExceeded"`,
 		// ERROR, MAX_RECOVERY_ATTEMPTS_EXCEEDED, CANCELLED), into the OTel gauge
 		// `workflow.needs_admin`. Like the goroutine-leak gauge it reaches Cloud
 		// Monitoring through the otel-collector's `googlecloud` exporter, as
-		// `workload.googleapis.com/workflow.needs_admin` on `generic_node`.
+		// `workload.googleapis.com/workflow.needs_admin` on `generic_task`.
 		//
 		// The gauge stays above 0 until an admin resumes, forks or deletes the
 		// workflow, so the incident is open exactly while one needs an admin and
@@ -586,9 +586,9 @@ jsonPayload.reason=~"TransientErr|BackoffLimitExceeded"`,
 								'A workflow ended in a state an admin must resolve',
 							conditionThreshold: {
 								// resource.type is required on threshold filters; the
-								// googlecloud exporter lands OTLP gauges on generic_node
+								// googlecloud exporter lands the backend's gauges on generic_task
 								// (see the goroutine-leak alert above).
-								filter: 'metric.type="workload.googleapis.com/workflow.needs_admin" AND resource.type="generic_node"',
+								filter: 'metric.type="workload.googleapis.com/workflow.needs_admin" AND resource.type="generic_task"',
 								aggregations: [
 									{
 										// The schedule updates the gauge every 5 minutes.
@@ -724,7 +724,7 @@ jsonPayload.msg="dispute opened"`,
 		// minutes, the OTel gauge `event_delivery.oldest_undelivered_age_seconds`
 		// (0 when the outbox is empty), which lands in Cloud Monitoring as
 		// `workload.googleapis.com/event_delivery.oldest_undelivered_age_seconds`
-		// on `generic_node`, like the gauge above. An announcement still in the
+		// on `generic_task`, like the gauge above. An announcement still in the
 		// outbox 10 minutes after it was recorded (a broker that cannot be
 		// reached, a row no stream captures) fires it; the worker logs that
 		// announcement once with its subject and record time
@@ -741,7 +741,7 @@ jsonPayload.msg="dispute opened"`,
 							displayName:
 								'An announcement is still undelivered 10 minutes after it was recorded',
 							conditionThreshold: {
-								filter: 'metric.type="workload.googleapis.com/event_delivery.oldest_undelivered_age_seconds" AND resource.type="generic_node"',
+								filter: 'metric.type="workload.googleapis.com/event_delivery.oldest_undelivered_age_seconds" AND resource.type="generic_task"',
 								aggregations: [
 									{
 										// The schedule updates the gauge every 5 minutes.
