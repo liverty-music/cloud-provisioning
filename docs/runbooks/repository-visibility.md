@@ -31,9 +31,9 @@ Visibility is set per repository in `REPOSITORY_VISIBILITY`
 
 | Repository | Reads it without credentials today | Must be in place before the switch |
 |---|---|---|
-| `cloud-provisioning` | ArgoCD (every Application and both root apps) | ArgoCD repository credential (below) |
-| `backend` | ArgoCD (`backend-migrations`), `specification` CI | ArgoCD repository credential; CI clone token (below) |
-| `frontend` | `specification` CI | CI clone token (below) |
+| `cloud-provisioning` | ArgoCD (every Application and both root apps), `specification` CI | ArgoCD repository credential; CI reader App (below) |
+| `backend` | ArgoCD (`backend-migrations`), `specification` CI | ArgoCD repository credential; CI reader App (below) |
+| `frontend` | `specification` CI | CI reader App (below) |
 | `specification` | Cloud threads (each `AGENTS.md` clones it over plain HTTPS when no sibling checkout exists); the public spec site (GitHub Pages, `docs/`) | See "Cloud threads" below. The Pages site needs no step: it is declared only while the repository is public, so the same `pulumi up` removes it |
 | `.github` | Every repository calls its reusable `claude-review.yml` | Settings → Actions → General → Access: "Accessible from repositories in the liverty-music organization" |
 
@@ -47,16 +47,19 @@ for `https://github.com/liverty-music` must hold a GitHub App credential with
 `Synced`/`Healthy` with it in place. The credential has to work before it is
 added: once it exists, ArgoCD uses it for public repositories too.
 
-### CI clone token (`specification` → `backend`, `frontend`, `cloud-provisioning`)
+### CI reader App (`specification` → `backend`, `frontend`, `cloud-provisioning`)
 
 The `openspec-checks` job clones the implementing repositories to check
-scenario coverage when a change is archived. It uses the `IMPLEMENTING_REPOS_TOKEN`
-secret when the repository has one and clones anonymously otherwise, so it keeps
-working while everything is public. Before any of the three turns private, set
-that secret on `specification` to a fine-grained token with only
-`Contents: read` on the three repositories (liverty-music/specification#1220). It
-expires, and an expired token fails the clone even of a public repository, so
-renew it before the date or delete the secret.
+scenario coverage when a change is archived. It mints a one-hour token from the
+`liverty-music-ci-reader` GitHub App (`Contents: read` on the three
+repositories) when the `CI_READER_APP_ID` and `CI_READER_APP_PRIVATE_KEY`
+secrets exist on `specification`, and clones anonymously otherwise, so it keeps
+working while everything is public. Before any of the three turns private,
+create the App and set the secrets: [ci-reader-app.md](ci-reader-app.md). The
+App replaces the `IMPLEMENTING_REPOS_TOKEN` fine-grained token that
+liverty-music/specification#1220 introduced and that was never set: GitHub has no
+API to create such a token, it expires, and an expired one fails the clone even
+of a public repository.
 
 ### Cloud threads
 

@@ -27,7 +27,6 @@ export interface GcpArgs {
 	displayName: string
 	environment: Environment
 	gcpConfig: GcpConfig
-	lastFmApiKey?: pulumi.Output<string>
 	fanartTvApiKey?: pulumi.Output<string>
 	/** PostHog Cloud EU public project API key for the backend
 	 *  analytics-consumer workload. When set in ESC, stored in Secret
@@ -182,6 +181,10 @@ export class Gcp {
 				 *  for the series cover cut-over (SeriesImage.Get + ReplaceCover), in
 				 *  addition to bucket-scoped storage access. */
 				seriesImageConsumerEmail: pulumi.Output<string>
+				/** Artist Hero Mirror GCP SA email — needs its OWN IAM DB user
+				 *  (reads artists, records the hero image id), in addition to
+				 *  bucket-scoped storage access on the served bucket. */
+				artistHeroMirrorEmail: pulumi.Output<string>
 				/** Admin Console API GCP SA email. */
 				adminConsoleApiEmail: pulumi.Output<string>
 				/** Organizer Console API GCP SA email (least-privilege read-only). */
@@ -210,7 +213,6 @@ export class Gcp {
 			displayName,
 			environment,
 			gcpConfig,
-			lastFmApiKey,
 			fanartTvApiKey,
 			posthogProjectApiKey,
 			geminiSearchApiKey,
@@ -543,14 +545,6 @@ export class Gcp {
 				],
 				zitadelLoginArtifactRegistry,
 				secrets: [
-					...(lastFmApiKey
-						? [
-								{
-									name: 'lastfm-api-key',
-									value: lastFmApiKey,
-								},
-							]
-						: []),
 					...(gcpConfig.postgresAdminPassword
 						? [
 								{
@@ -858,6 +852,8 @@ export class Gcp {
 					'series-image-consumer':
 						kubernetes.seriesImageConsumerServiceAccountEmail,
 				},
+				artistHeroMirrorSaEmail:
+					kubernetes.artistHeroMirrorServiceAccountEmail,
 				adminConsoleApiSaEmail:
 					kubernetes.adminConsoleApiServiceAccountEmail,
 				cloudflareConfig,
@@ -868,6 +864,8 @@ export class Gcp {
 				fanApiEmail: kubernetes.fanApiServiceAccountEmail,
 				seriesImageConsumerEmail:
 					kubernetes.seriesImageConsumerServiceAccountEmail,
+				artistHeroMirrorEmail:
+					kubernetes.artistHeroMirrorServiceAccountEmail,
 				adminConsoleApiEmail:
 					kubernetes.adminConsoleApiServiceAccountEmail,
 				organizerConsoleApiEmail:
@@ -910,6 +908,8 @@ export class Gcp {
 			fanApiServiceAccountEmail: this.workloadSAs?.fanApiEmail,
 			seriesImageConsumerServiceAccountEmail:
 				this.workloadSAs?.seriesImageConsumerEmail,
+			artistHeroMirrorServiceAccountEmail:
+				this.workloadSAs?.artistHeroMirrorEmail,
 			iamDatabaseUsers: cloudSqlUsers,
 			postgresAdminPassword: gcpConfig.postgresAdminPassword
 				? pulumi.secret(gcpConfig.postgresAdminPassword)
@@ -986,8 +986,10 @@ export class Gcp {
 		// Runs in any env that has `gcpConfig.billingAlertEmail` seeded in
 		// ESC. Per `refactor-unify-env-dispatch` D4, no env-gated wrapper.
 		// Live in prod since 2026-05-15 (ESC `billingAlertEmail` and
-		// `budgetAmountJpy: '10000'`). This budget only alerts; the hard caps
-		// on paid APIs are the Places quotas and the Gemini spend cap in §10.
+		// `budgetAmountJpy: '10000'`). This budget only alerts. The hard caps
+		// on paid APIs are the Places quotas in §10 and the Gemini API spend
+		// cap, which the owner sets by hand: see
+		// docs/runbooks/paid-api-limits.md.
 		if (gcpConfig.billingAlertEmail) {
 			// Cloud Billing Budget needs `billingbudgets.googleapis.com`
 			// enabled on the consuming project. The `gcp.billing.Budget`
@@ -1183,11 +1185,6 @@ export class Gcp {
 					{ parent: this.project, dependsOn: [cloudQuotasApi] },
 				)
 			}
-
-			// The Gemini API's monthly spend cap (¥4,000, prod) lives outside
-			// IaC as the Cloud Billing budget "liverty-music-prod Gemini API
-			// spend cap" on `gcpConfig.billingAccount`: neither `gcp.billing.Budget` (provider 10.1.0) nor gcloud can set
-			// a spend cap yet. Import it here once the provider can.
 		}
 	}
 }

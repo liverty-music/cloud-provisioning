@@ -52,7 +52,7 @@ spec:
       # `ALTER DATABASE OWNER` — IAM users lack that privilege).
       - name: cloud-sql-proxy
         restartPolicy: Always
-        image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2@sha256:c01857183fd88d7f4366500f8f89e79206d5dba596d1b4eada8974082c162000
+        image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2@sha256:e2f76afa419dafa07229fdfe7dfaf5814f68c6e4b82658669ef187d90c9c55d0
         args:
         - --psc
         - --port=5432
@@ -80,7 +80,7 @@ spec:
           runAsUser: 65532
       containers:
       - name: psql
-        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
         command:
         - /bin/sh
         - -c

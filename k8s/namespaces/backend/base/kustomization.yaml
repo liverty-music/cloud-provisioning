@@ -15,7 +15,9 @@ resources:
 - reception-api
 - cronjob/concert-discovery
 - cronjob/artist-image-sync
+- cronjob/artist-hero-mirror
 - cronjob/official-site-refresh
+- cronjob/musicbrainz-import
 - cronjob/venue-coordinates-refresh
 - cronjob/artist-refresh
 - cronjob/sales-phase-discovery

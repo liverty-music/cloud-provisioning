@@ -1,0 +1,54 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: musicbrainz-import-app
+spec:
+  schedule: "0 18 * * *" # 03:00 JST daily; the job skips the run when the copy already holds the newest dump
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # Delete finished Jobs (and their Pods) after a day so completed and
+      # failed runs stop accumulating (optimize-prod-gke-cost D7). The history
+      # limits above still cap the count within that day.
+      ttlSecondsAfterFinished: 86400
+      # A full import takes about 65 minutes; a run that is still going after
+      # four hours is hung, so it is stopped rather than blocking the next one.
+      activeDeadlineSeconds: 14400
+      # A failed run is not retried: a retry would hit the same dump or the
+      # same unreachable dependency; the next scheduled run is the retry.
+      backoffLimit: 0
+      template:
+        spec:
+          terminationGracePeriodSeconds: 120
+          serviceAccountName: backend-app
+          restartPolicy: Never
+          containers:
+          - name: musicbrainz-import
+            image: musicbrainz-import
+            imagePullPolicy: Always
+            # Each overlay appends TELEMETRY_SERVICE_VERSION here (Downward API).
+            env: []
+            envFrom:
+            - configMapRef:
+                name: musicbrainz-import-job-config
+            - secretRef:
+                name: backend-secrets
+            # The job holds about 2 GiB of parsed dump while it runs, and about
+            # 3.1 GiB while it writes the copy (GOMEMLIMIT in configmap.env keeps
+            # the Go heap's garbage out of that; without it the local peak was
+            # 5.25 GB). The first prod run, with a 3Gi request, was evicted
+            # after 27 minutes with 3.11 GiB in use ("node was low on resource:
+            # memory"): a Pod above its request is the first to go when the node
+            # is short. The request is therefore the measured peak plus 25%
+            # (rounded to 4Gi), and the limit leaves a GiB above it.
+            resources:
+              requests:
+                cpu: 500m
+                memory: 4Gi
+                ephemeral-storage: 100Mi
+              limits:
+                cpu: "1"
+                memory: 5Gi
+                ephemeral-storage: 100Mi
