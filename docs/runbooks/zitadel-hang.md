@@ -118,11 +118,15 @@ dashboard panel shows the zitadel database only.
 
 #### Diagnosing Shape B in the database
 
-Connect to the prod `zitadel` database through the `db-proxy` Pod
-([`cloud-sql-access.md`](cloud-sql-access.md)) with `dbname=zitadel`. If
-the local docker-compose Postgres already holds the local port, forward to
-another one (e.g. `kubectl port-forward pod/db-proxy 25432:5432 -n backend`
-and `port=25432`).
+Connect to the prod `zitadel` database through the `db-proxy` Pod with
+`dbname=zitadel`, logged in as `postgres`
+([break-glass login](cloud-sql-access.md#break-glass-login-as-postgres)).
+Your own IAM login cannot read it: human users are granted only the `app`,
+`dbos` and `musicbrainz` schemas, so a query on `projections.*` fails with
+`permission denied for schema projections` (found 2026-12-09). If the local
+docker-compose Postgres already holds the local port, forward to another one
+(e.g. `kubectl port-forward pod/db-proxy 25432:5432 -n backend` and
+`port=25432`).
 
 ```sql
 -- All last_updated values stop a few seconds after the last boot;
