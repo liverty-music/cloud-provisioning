@@ -124,6 +124,7 @@ const posthogOrganizationApiKey = config.getSecret('posthogOrganizationApiKey')
 // "rk_test_…" --secret`. A test-mode key: the prod stack points at the
 // `pannpers.dev sandbox` preprod account, not a livemode one. When unset, no
 // endpoint is registered and the backend handler fails closed (503).
+// Switching to live keys: docs/runbooks/stripe-livemode-cutover.md.
 const stripeWebhookAdminKey = config.getSecret('stripeWebhookAdminKey')
 const bufConfig = config.requireObject('buf') as BufConfig
 const cloudflareConfig = config.getObject('cloudflare') as CloudflareConfig
