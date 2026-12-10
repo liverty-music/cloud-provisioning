@@ -29,8 +29,9 @@ Two checks stop a half-done switch:
 
 1. Activate the account for live payments (`payments-legal-compliance` task 1.3). Fill in the business name, the statement descriptor, and the support email and phone number. The code sets none of these, so charges show the account's values.
 2. Turn on Connect in live mode. Organizers are paid through connected accounts.
-3. Under **Settings → Billing → Subscriptions and emails**, make the failed-payment settings listed in [stripe-follow-plans.md](stripe-follow-plans.md#set-by-hand-failed-payments): Smart Retries on, cancel the subscription when every retry fails, and email customers when a card payment fails. Also turn on the receipt email for successful payments.
-4. Create the keys under **Developers → API keys**:
+3. Check the failed-payment settings listed in [stripe-follow-plans.md](stripe-follow-plans.md#set-by-hand-failed-payments): Smart Retries on, cancel the subscription when every retry fails, and email customers when a card payment fails. They were set in the live account on 2026-12-10.
+4. Under **Settings → Business → Customer emails**, set **Default language** to Japanese (the backend sets no language on a customer, so Stripe writes in this one), and turn on the **Successful payments** and **Refunds** receipts.
+5. Create the keys under **Developers → API keys**:
    - the live secret key (`sk_live_…`),
    - a restricted key with **Webhook Endpoints: write** and nothing else (`rk_live_…`),
    - note the publishable key (`pk_live_…`).
