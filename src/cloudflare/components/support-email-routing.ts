@@ -48,10 +48,12 @@ export class SupportEmailRouting extends pulumi.ComponentResource {
 
 		// Turns Email Routing on for the zone. Cloudflare adds and locks the
 		// MX, SPF and DKIM records it needs; their MX hosts are assigned per
-		// zone, so they are not declared as DnsRecords here.
+		// zone, so they are not declared as DnsRecords here. `name` is left
+		// out: the API accepts only a subdomain there and answers 422 to the
+		// zone's own domain, and without it routing is enabled for that domain.
 		const routingDns = new cloudflare.EmailRoutingDns(
 			`${name}-dns`,
-			{ zoneId, name: domain },
+			{ zoneId },
 			childOpts,
 		)
 
