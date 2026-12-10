@@ -15,20 +15,7 @@ import { ErrorTracking } from './posthog/components/error-tracking.js'
 import { ProductAnalytics } from './posthog/components/product-analytics.js'
 import { WarehouseExport } from './posthog/components/warehouse-export.js'
 import { DeploymentSettingsComponent } from './pulumi-cloud/index.js'
-import {
-	StripeBillingPortalConfiguration,
-	StripePaymentMethodDomain,
-	StripePaymentMethodPreferences,
-	StripeProduct,
-	StripeRecurringPrice,
-	StripeWebhookEndpoint,
-} from './stripe/dynamic/index.js'
-import {
-	followPlanPaidTiers,
-	followPlanProductName,
-	planScreenUrl,
-} from './stripe/follow-plan.js'
-import { stripeWebhookEvents } from './stripe/webhook-events.js'
+import { StripeResources } from './stripe/resources.js'
 import { SecretsComponent, Zitadel } from './zitadel/index.js'
 
 const brandId = 'liverty-music'
@@ -152,156 +139,30 @@ const zitadelConfig = config.requireSecretObject<{
 
 const env = pulumi.getStack() as Environment
 
-// Stripe webhook endpoint for the settlement/payout flow
-// (ticket-settlement-and-payout §5.1). Registering it here rather than in the
-// Dashboard means the `whsec_…` signing secret never has to be copied between
-// two consoles: Stripe returns it in the creation response, and it flows
-// straight into the GSM secret ESO syncs to the backend as
-// STRIPE_WEBHOOK_SIGNING_SECRET. The subscribed event list is reviewable here
-// instead of living in Dashboard state.
-//
-// Registered in every stack whose ESC sets `stripeWebhookAdminKey`. The backend
-// refuses to start outside local without STRIPE_WEBHOOK_SIGNING_SECRET, so each
-// deployed environment needs its own endpoint: prod points at the
-// `pannpers.dev sandbox` preprod Stripe account, dev at the `dev` sandbox. No
-// livemode account is involved.
-//
-// NOTE: destroying this resource deletes the endpoint at Stripe and stops
-// delivery of the dispute/refund events the settlement flow depends on. Treat
-// removing it — or renaming it such that its URN changes — as a production change.
-
-// Being replaced by the official Stripe provider (OpenSpec change
-// `adopt-official-stripe-provider`). `retainOnDelete` makes Pulumi forget these
-// entries without calling Stripe when the next change removes them; without it,
-// that removal would archive the follow plan Product and deactivate the billing
-// page configuration the new resources take over.
-const retainedStripeResource: pulumi.CustomResourceOptions = {
-	retainOnDelete: true,
-}
-
-const stripeWebhookUrl =
-	env === 'prod'
-		? 'https://api.liverty-music.app/stripe-webhook'
-		: `https://api.${env}.liverty-music.app/stripe-webhook`
-const stripeWebhookEndpoint = stripeWebhookAdminKey
-	? new StripeWebhookEndpoint(
-			'stripe-webhook-endpoint',
-			{
-				apiKey: stripeWebhookAdminKey,
-				url: stripeWebhookUrl,
-				description:
-					'Liverty Music — completed card authentications and charges, transfer, payout, refund, dispute and follow plan subscription events',
-				enabledEvents: stripeWebhookEvents,
-			},
-			// protect is off only while the endpoint moves to the official
-			// provider: protect would stop Pulumi from dropping this entry, and
-			// retainOnDelete keeps the endpoint at Stripe. The new resource sets
-			// protect again.
-			{ ...retainedStripeResource, protect: false },
-		)
-	: undefined
-
-// Payment method domain for the fan web app, so the Payment Element shows Apple
-// Pay and Google Pay on the lottery entry and checkout screens. Stripe hides
-// both wallet buttons on an unregistered domain without any error, and each
-// Stripe account (each sandbox, live mode) needs its own registration.
-// Registered with `stripeSecretKey`: Stripe does not offer this permission to
-// restricted keys, so the webhook admin key cannot do it.
-//
-// Prod only. The dev stack's `stripeSecretKey` is a restricted key (`rk_test_…`)
-// and cannot register a domain, and the dev fan web app is stopped. Register
-// dev's domain here with a secret key when dev runs again.
-const stripePaymentMethodDomain =
-	env === 'prod' && stripeSecretKey
-		? new StripePaymentMethodDomain(
-				'stripe-payment-method-domain-fan-web',
-				{
-					apiKey: stripeSecretKey,
-					domainName: 'liverty-music.app',
-				},
-				retainedStripeResource,
-			)
-		: undefined
-export const stripeApplePayStatus = stripePaymentMethodDomain?.applePayStatus
-export const stripeGooglePayStatus = stripePaymentMethodDomain?.googlePayStatus
-
-// The wallets must also be on in the account's default payment method
-// configuration: the PaymentIntents use `automatic_payment_methods`, which offer
-// only the methods turned on there, and Google Pay is off on a new account.
-// Prod only, for the same restricted-key reason as the domain above.
-const stripeWalletPreferences =
-	env === 'prod' && stripeSecretKey
-		? new StripePaymentMethodPreferences(
-				'stripe-wallet-payment-methods',
-				{
-					apiKey: stripeSecretKey,
-					preferences: { apple_pay: 'on', google_pay: 'on' },
-				},
-				retainedStripeResource,
-			)
-		: undefined
-export const stripeWalletAvailability = stripeWalletPreferences?.available
-
-// Follow plans (OpenSpec change `cap-follows-with-fan-plans`): the Product, the
-// monthly Prices of the paid tiers and the billing page configuration. Their
-// ids go to the backend's ConfigMap (STRIPE_FOLLOW_PLAN_*), which refuses to
-// start without them or when a Price differs from its tier table.
-//
-// Prod only, with `stripeSecretKey`, for the same reason as the wallet
-// settings above: the webhook admin key may write only webhook endpoints, and
-// the dev stack's `stripeSecretKey` is a restricted key that cannot write
-// Products, Prices or Billing Portal configurations. When dev runs again,
-// create them there with a secret key and set the dev ConfigMap ids
-// (docs/runbooks/stripe-follow-plans.md).
-const followPlanApiKey = env === 'prod' ? stripeSecretKey : undefined
-const followPlanProduct = followPlanApiKey
-	? new StripeProduct(
-			'stripe-follow-plan-product',
-			{
-				apiKey: followPlanApiKey,
-				name: followPlanProductName,
-			},
-			retainedStripeResource,
-		)
-	: undefined
-export const stripeFollowPlanPriceIds = followPlanProduct
-	? Object.fromEntries(
-			followPlanPaidTiers.map(
-				({ tier, backendTier, resourceName, unitAmount }) => [
-					tier,
-					new StripeRecurringPrice(
-						resourceName,
-						{
-							apiKey: followPlanApiKey as pulumi.Output<string>,
-							productId: followPlanProduct.productId,
-							unitAmount,
-							currency: 'jpy',
-							interval: 'month',
-							taxBehavior: 'inclusive',
-							nickname: tier,
-							followPlanTier: backendTier,
-						},
-						retainedStripeResource,
-					).priceId,
-				],
-			),
-		)
-	: undefined
-export const stripeFollowPlanBillingPortalConfigurationId = followPlanApiKey
-	? new StripeBillingPortalConfiguration(
-			'stripe-follow-plan-billing-portal',
-			{
-				apiKey: followPlanApiKey,
-				name: 'Follow plan: card and receipts only',
-				defaultReturnUrl: planScreenUrl(env),
-			},
-			retainedStripeResource,
-		).configurationId
-	: undefined
+// Everything this program keeps in Stripe: the webhook endpoint, the wallet
+// settings and the follow plan objects (src/stripe/resources.ts). Prod points at
+// the `pannpers.dev sandbox` Stripe account, dev at the `dev` sandbox; no
+// livemode account is involved yet.
+const stripeResources = new StripeResources('stripe', {
+	env,
+	secretKey: stripeSecretKey,
+	webhookAdminKey: stripeWebhookAdminKey,
+	defaultPaymentMethodConfigurationId: config.get(
+		'stripeDefaultPaymentMethodConfigurationId',
+	),
+})
+export const stripeApplePayStatus = stripeResources.applePayStatus
+export const stripeGooglePayStatus = stripeResources.googlePayStatus
+export const stripeWalletAvailability = stripeResources.walletAvailability
+export const stripeFollowPlanPriceIds = stripeResources.followPlanPriceIds
+export const stripeFollowPlanBillingPortalConfigurationId =
+	stripeResources.followPlanBillingPortalConfigurationId
 
 // Consumed as STRIPE_WEBHOOK_SIGNING_SECRET by the fan-api deployment via the
-// ESO ExternalSecret (GSM secret id `stripe-webhook-signing-secret`).
-const stripeWebhookSigningSecret = stripeWebhookEndpoint?.signingSecret
+// ESO ExternalSecret (GSM secret id `stripe-webhook-signing-secret`). Stripe
+// returns it only when the endpoint is created, so it never has to be copied
+// between two consoles.
+const stripeWebhookSigningSecret = stripeResources.webhookSigningSecret
 
 // Workload tier gate. When false (dev shutdown mode), skip the
 // in-cluster Zitadel orchestrator, GSM bootstrap secret shells, and
