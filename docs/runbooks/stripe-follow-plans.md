@@ -4,7 +4,9 @@ Fans pay for a bigger follow plan (HALL 300 JPY, ARENA 700 JPY a month, tax incl
 
 ## What this program manages
 
-`src/index.ts` creates, in the prod stack only:
+`src/stripe/resources.ts` declares every Stripe object this program keeps, through the official Stripe provider (`stripe/stripe`, bridged into `sdks/stripe`). Removing or replacing a resource there leaves the object at Stripe (`retainOnDelete`), so an object that should go is also removed in the Dashboard.
+
+For the follow plans it declares, in the prod stack only:
 
 | Resource | What it is | Backend setting |
 |---|---|---|
@@ -20,7 +22,7 @@ The ids are stack outputs (`stripeFollowPlanPriceIds`, `stripeFollowPlanBillingP
 The billing page must never let a fan change or cancel the plan, because the app's keep picker would be skipped. A plain `pulumi up` does not read Stripe, so a feature turned on in the Dashboard is noticed only after a refresh of that one resource:
 
 ```bash
-pulumi refresh -s prod --target 'urn:pulumi:prod::liverty-music::pulumi-nodejs:dynamic:Resource::stripe-follow-plan-billing-portal'
+pulumi refresh -s prod --target 'urn:pulumi:prod::liverty-music::liverty-music:stripe:Resources$stripe:index/billingPortalConfiguration:BillingPortalConfiguration::stripe-follow-plan-billing-portal'
 ```
 
 The next `pulumi up` then turns the feature off again. The owner runs both (prod is applied from the Pulumi Cloud console).
@@ -51,8 +53,8 @@ Verify by reading the same pages again, and record the date below.
 
 ## When dev runs again
 
-1. Put a secret key (`sk_test_…`) of the `dev` sandbox into ESC `liverty-music/dev` `pulumiConfig.stripeSecretKey`, or extend `followPlanApiKey` in `src/index.ts` to dev with such a key.
-2. Remove the `env === 'prod'` condition from `followPlanApiKey`, run `pulumi up -s dev`, and copy the three ids into `k8s/namespaces/backend/overlays/dev/fan-api/configmap.env`.
+1. Put a secret key (`sk_test_…`) of the `dev` sandbox into ESC `liverty-music/dev` `pulumiConfig.stripeSecretKey`, and set `liverty-music:stripeDefaultPaymentMethodConfigurationId` in `Pulumi.dev.yaml` to that sandbox's default payment method configuration.
+2. In `src/stripe/resources.ts`, let dev past the `env !== 'prod'` condition, with dev's own domain and without the `import` ids, which are prod's objects. Run `pulumi up -s dev` and copy the three ids into `k8s/namespaces/backend/overlays/dev/fan-api/configmap.env`.
 3. Make the retry and cancellation settings above in the `dev` sandbox.
 
 Until then the dev backend has no follow plan ids and refuses to start; dev is stopped (`workloadEnabled: false`).
