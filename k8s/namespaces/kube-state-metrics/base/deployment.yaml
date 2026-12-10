@@ -19,6 +19,9 @@ spec:
         cloud.google.com/gke-spot: "true"
       securityContext:
         runAsNonRoot: true
+        # The image's user is the name `nobody`, which the kubelet cannot
+        # check against runAsNonRoot.
+        runAsUser: 65534
         seccompProfile:
           type: RuntimeDefault
       containers:

@@ -9,3 +9,8 @@ spec:
   endpoints:
   - port: metrics
     interval: 60s
+  # Empty so the series keep their own `pod` and `container` labels, which name
+  # the workload the alerts are about. The default target labels would replace
+  # them with kube-state-metrics' own.
+  targetLabels:
+    metadata: []

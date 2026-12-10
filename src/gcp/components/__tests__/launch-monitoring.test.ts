@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import * as pulumi from '@pulumi/pulumi'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -229,6 +230,16 @@ describe('backend workloads', () => {
 		// The `pod` label names the workload.
 		expect(promql.query).toContain('max by (pod, container)')
 		expect(promql.duration).toBe('0s')
+	})
+
+	it('scrapes kube-state-metrics so `pod` still names the workload', () => {
+		const manifest = readFileSync(
+			'k8s/namespaces/kube-state-metrics/base/podmonitoring.yaml',
+			'utf8',
+		)
+		// The default target labels would replace the series' own `pod` and
+		// `container` with those of kube-state-metrics.
+		expect(manifest).toMatch(/targetLabels:\s+metadata: \[\]/)
 	})
 
 	// @spec components/infrastructure/backend/process/failure-alerts "Short of instances"

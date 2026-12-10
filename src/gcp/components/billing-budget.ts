@@ -1,6 +1,7 @@
 import * as gcp from '@pulumi/gcp'
 import * as pulumi from '@pulumi/pulumi'
 import type { Environment } from '../../config.js'
+import { toKebabCase } from '../../lib/lib.js'
 import { Regions } from '../region.js'
 
 export interface BillingBudgetArgs {
@@ -161,7 +162,7 @@ function declareChatRelay(
 	].map(
 		(role) =>
 			new gcp.projects.IAMMember(
-				`billing-notice-relay-${role.split('/')[1].replace('.', '-')}`,
+				`billing-notice-relay-${toKebabCase(role.split('/')[1].replace('.', '-'))}`,
 				{
 					project: projectId,
 					role,
