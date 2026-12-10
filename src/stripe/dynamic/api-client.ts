@@ -47,6 +47,31 @@ export function encodeForm(
 }
 
 /**
+ * The mode a secret or restricted key works in. Test and live mode are separate
+ * sets of objects: an id made in one does not exist in the other.
+ */
+export function stripeKeyMode(apiKey: string): 'test' | 'live' {
+	const mode = /^(?:sk|rk)_(test|live)_/.exec(apiKey)?.[1]
+	if (mode !== 'test' && mode !== 'live') {
+		// The key itself stays out of the message: it is a secret.
+		throw new Error(
+			'Stripe API key does not start with sk_test_, rk_test_, sk_live_ or rk_live_',
+		)
+	}
+	return mode
+}
+
+/**
+ * The `replaces` a resource's diff adds for its API key: the key's change of
+ * mode makes the object anew with the new key and deletes the old one with the
+ * key kept in the state. A key rotated within one mode replaces nothing.
+ */
+export function apiKeyReplaces(oldKey: string, newKey: string): string[] {
+	if (oldKey === newKey) return []
+	return stripeKeyMode(oldKey) === stripeKeyMode(newKey) ? [] : ['apiKey']
+}
+
+/**
  * Performs an authenticated Stripe REST call.
  *
  * `apiKey` should be a restricted key (`rk_test_…`/`rk_live_…`) carrying only

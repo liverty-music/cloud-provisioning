@@ -1,5 +1,9 @@
 import * as pulumi from '@pulumi/pulumi'
-import { stripeApiCall, stripeErrorMessage } from './api-client.js'
+import {
+	apiKeyReplaces,
+	stripeApiCall,
+	stripeErrorMessage,
+} from './api-client.js'
 
 /** Stripe's display preference for one payment method. */
 export type PaymentMethodPreference = 'on' | 'off'
@@ -175,12 +179,13 @@ export const paymentMethodPreferencesProvider: pulumi.dynamic.ResourceProvider =
 					(method) =>
 						olds.preferences[method] !== news.preferences[method],
 				)
-			// The configuration is the account's default, so nothing is ever
-			// replaced. A rotated API key is still a change: update stores it for
+			// The configuration is the account's default, so only a key of the
+			// other mode replaces it: that mode has a default of its own. A key
+			// rotated within one mode is still a change: update stores it for
 			// later reads (re-applying the same preferences is harmless).
 			return {
 				changes: changed,
-				replaces: [],
+				replaces: apiKeyReplaces(olds.apiKey, news.apiKey),
 				deleteBeforeReplace: false,
 			}
 		},

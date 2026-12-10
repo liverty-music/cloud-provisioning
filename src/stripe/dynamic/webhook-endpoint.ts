@@ -1,5 +1,9 @@
 import * as pulumi from '@pulumi/pulumi'
-import { stripeApiCall, stripeErrorMessage } from './api-client.js'
+import {
+	apiKeyReplaces,
+	stripeApiCall,
+	stripeErrorMessage,
+} from './api-client.js'
 
 export interface StripeWebhookEndpointArgs {
 	/**
@@ -132,13 +136,15 @@ export const webhookEndpointProvider: pulumi.dynamic.ResourceProvider = {
 		olds: WebhookEndpointOutputs,
 		news: WebhookEndpointInputs,
 	): Promise<pulumi.dynamic.DiffResult> {
-		// Rotating the API key changes only how we authenticate, not the endpoint
-		// itself, so it must not force a replacement — replacing would mint a new
+		// Rotating the API key within one mode changes only how we authenticate,
+		// not the endpoint itself, so it must not force a replacement — replacing would mint a new
 		// signing secret and break delivery until the backend picks it up. It is
 		// still a change: update stores the new key, which later reads and deletes
 		// authenticate with. Without it the state keeps the old key and the next
 		// refresh fails once that key is revoked.
-		const replaces: string[] = []
+		// A key of the other mode does replace it: the endpoint does not exist
+		// there, and the new one brings that mode's signing secret.
+		const replaces = apiKeyReplaces(olds.apiKey, news.apiKey)
 		const changed =
 			olds.apiKey !== news.apiKey ||
 			olds.url !== news.url ||
