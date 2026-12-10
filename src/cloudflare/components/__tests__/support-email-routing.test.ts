@@ -48,9 +48,13 @@ describe('SupportEmailRouting', () => {
 	})
 
 	it('turns Email Routing on for the zone, which adds the MX and SPF records', () => {
-		expect(
-			inputsOf('cloudflare:index/emailRoutingDns:EmailRoutingDns'),
-		).toMatchObject({ zoneId: 'zone-1', name: 'liverty-music.app' })
+		const inputs = inputsOf(
+			'cloudflare:index/emailRoutingDns:EmailRoutingDns',
+		)
+		expect(inputs.zoneId).toBe('zone-1')
+		// Cloudflare takes only a subdomain here: the zone's own domain is
+		// refused with 422.
+		expect(inputs.name).toBeUndefined()
 	})
 
 	it('registers the destination on the account of the zone', () => {
