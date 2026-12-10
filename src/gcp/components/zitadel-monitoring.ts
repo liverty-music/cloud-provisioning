@@ -312,7 +312,7 @@ export class ZitadelMonitoringComponent extends pulumi.ComponentResource {
 		// The panel shows the zitadel database only. The instance has three
 		// databases and `max_connections` limits their sum, so it is not the
 		// view to judge saturation by: the instance-wide alerts `Cloud SQL
-		// Connections Near Limit` (sum of `num_backends` above 35) and `Cloud
+		// Connections Near Limit` (sum of `num_backends` above 45) and `Cloud
 		// SQL Connection Slots Exhausted` (Postgres refused a client) live in
 		// `monitoring.ts`.
 		//
@@ -323,10 +323,9 @@ export class ZitadelMonitoringComponent extends pulumi.ComponentResource {
 		// pending update. The cause was not found; changing the dashboard's
 		// content is therefore avoided until it is.
 		//
-		// The panel does carry a *visual* line at 32 (= 80% of
-		// `max_connections=40`, the value `postgres.ts` sets by flag on the
-		// prod `postgres-osaka`; the `db-f1-micro` default, which dev keeps
-		// while it is stopped, is 25). If that flag or the tier ever changes,
+		// The panel does carry a *visual* line at 40 (= 80% of
+		// `max_connections` 50, the default of prod's `db-g1-small`; dev's
+		// `db-f1-micro`, stopped, defaults to 25). If the tier changes,
 		// the panel value must be re-derived. The line is observational
 		// guidance, not an alert threshold.
 		// Zero-valued tile positions (`xPos`/`yPos` of 0) are left out on
@@ -366,7 +365,7 @@ export class ZitadelMonitoringComponent extends pulumi.ComponentResource {
               }
             ],
             "thresholds": [
-              { "value": 32, "label": "80% of max_connections (prod: db-f1-micro, 40 by flag)" }
+              { "value": 40, "label": "80% of max_connections (prod: db-g1-small, 50)" }
             ],
             "yAxis": {
               "label": "active backends",

@@ -108,11 +108,11 @@ has a second worker to run it.
 
 If Shape B recurs with ≥2 workers, the next lever is raising
 `MaxParallelTriggers` (and `MaxOpenConns` to keep it above). Cloud SQL is
-db-f1-micro with `max_connections` 40 (about 37 usable after the superuser
+db-g1-small with `max_connections` 50 (about 47 usable after the superuser
 reserve) shared with the other workloads; see the budget table in
 `src/gcp/components/postgres.ts` and the comment next to `MaxOpenConns`. Two
 alerts watch that shared budget for the whole instance: **Cloud SQL Connections
-Near Limit** (`num_backends` summed over the databases above 35 for a minute) and
+Near Limit** (`num_backends` summed over the databases above 45 for a minute) and
 **Cloud SQL Connection Slots Exhausted** (Postgres refused a client). The
 dashboard panel shows the zitadel database only.
 
