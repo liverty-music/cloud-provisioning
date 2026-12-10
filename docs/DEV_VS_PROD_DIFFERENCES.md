@@ -33,7 +33,7 @@ Last updated: 2026-05-13.
 | **Logging** | `SYSTEM_COMPONENTS` + `WORKLOADS` (explicit) | Autopilot-managed defaults | n/a | ⚠️ Autopilot-managed |
 | **Monitoring components** | `SYSTEM_COMPONENTS` only (explicit) | Autopilot-managed defaults | n/a | ⚠️ Autopilot-managed |
 | **kube-dns autoscaler override** | `preventSinglePointFailure: false` (replicas 1) | GKE default (replicas 2) | n/a | ✅ Mutable (k8s ConfigMap) |
-| **Cloud SQL instance tier** | `db-f1-micro` | `db-g1-small` | More fan-api instances than the connection budget holds | ✅ Mutable (in-place tier upgrade with brief downtime) |
+| **Cloud SQL instance tier** | `db-f1-micro` | `db-f1-micro` | First real traffic on prod | ✅ Mutable (in-place tier upgrade with brief downtime) |
 | **Cloud SQL availability** | ZONAL | REGIONAL | n/a | ❌ Set at instance creation (different prod instance) |
 | **Cloud SQL deletionProtection** | Off | On | n/a | ✅ Mutable |
 | **Cloud SQL databases** | `liverty_music` + `zitadel` | `liverty_music` + `zitadel` (infra provisioned, workload deferred) | n/a | ✅ Add database resource |

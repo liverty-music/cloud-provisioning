@@ -196,7 +196,7 @@ describe('Cloud SQL connection alerts', () => {
 		expect(doc).toContain('src/gcp/components/postgres.ts')
 	})
 
-	it('warns above 45 of 47 usable backends summed over the databases', async () => {
+	it('warns above 35 of 37 usable backends summed over the databases', async () => {
 		const policy = await policyOf('alert-cloudsql-num-backends')
 		const condition = (policy.conditions as ThresholdCondition[])[0]
 			.conditionThreshold
@@ -218,7 +218,7 @@ describe('Cloud SQL connection alerts', () => {
 		])
 		expect(condition).toMatchObject({
 			comparison: 'COMPARISON_GT',
-			thresholdValue: 45,
+			thresholdValue: 35,
 			duration: '60s',
 		})
 	})

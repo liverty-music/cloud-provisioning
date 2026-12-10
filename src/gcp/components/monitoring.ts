@@ -1096,19 +1096,19 @@ jsonPayload.msg="dispute opened"`,
 
 		// Cloud SQL connection exhaustion, from two sides.
 		//
-		// `postgres-osaka` is a db-g1-small with `max_connections` 50 and 3
-		// reserved for superusers (`postgres.ts`), so 47 connections are usable.
+		// `postgres-osaka` is a db-f1-micro with `max_connections` 40 and 3
+		// reserved for superusers (`postgres.ts`), so 37 connections are usable.
 		// During a rollout an old Pod keeps its pool while the new Pod opens its
-		// own, and the sum can pass 47: Postgres then refuses the next client
+		// own, and the sum can pass 37: Postgres then refuses the next client
 		// with `FATAL: remaining connection slots are reserved for roles with
 		// privileges of the "pg_use_reserved_connections" role` (seen on
-		// 2026-11-25 08:36 and 12:00 UTC, on a smaller tier that allowed 22).
-		// Nothing alerted on it; the only trace was other alerts later.
+		// 2026-11-25 08:36 and 12:00 UTC, before the flag was raised from 25 to
+		// 40). Nothing alerted on it; the only trace was other alerts later.
 		//
 		// 1. The log line is the ground truth: a client was refused, whatever the
 		//    cause. It fires after the failure.
-		// 2. `num_backends` summed over the databases warns before it: above 45
-		//    leaves 2 of the 47. It is sampled once a minute, so a spike between
+		// 2. `num_backends` summed over the databases warns before it: above 35
+		//    leaves 2 of the 37. It is sampled once a minute, so a spike between
 		//    samples can refuse a client without crossing it; the log alert
 		//    catches that case.
 		const cloudSqlInstance = pulumi.interpolate`${projectId}:postgres-osaka`
@@ -1146,21 +1146,21 @@ textPayload:"remaining connection slots"`,
 						content: [
 							'## Cloud SQL Connection Slots Exhausted',
 							'',
-							'Postgres on `postgres-osaka` refused a connection because every usable slot was taken (`remaining connection slots are reserved ...`). The caller failed to connect: an API request, a Job or a workflow step failed or was retried. The instance allows 47 usable connections (`max_connections` 50, 3 reserved for superusers).',
+							'Postgres on `postgres-osaka` refused a connection because every usable slot was taken (`remaining connection slots are reserved ...`). The caller failed to connect: an API request, a Job or a workflow step failed or was retried. The instance allows 37 usable connections (`max_connections` 40, 3 reserved for superusers).',
 							'',
 							'### Alert Labels',
 							'- `db_user`: the Cloud SQL IAM user of the refused connection, one per workload (`backend-app@<project>.iam`, `fan-api@...`, `zitadel@...`). It names the victim, not necessarily the holder of the slots.',
 							'',
 							'### What to check',
-							'1. Is a rollout running? An old Pod keeps its pool while the new Pod opens its own, so a rollout of several workloads at once can pass 47. If it has finished, the pools shrink back and nothing more is needed: `kubectl get pods -A --sort-by=.metadata.creationTimestamp | tail`.',
+							'1. Is a rollout running? An old Pod keeps its pool while the new Pod opens its own, so a rollout of several workloads at once can pass 37. If it has finished, the pools shrink back and nothing more is needed: `kubectl get pods -A --sort-by=.metadata.creationTimestamp | tail`.',
 							'2. If it persists, find who holds the slots. Open a read-only session with the ephemeral `db-proxy` Pod (docs/runbooks/cloud-sql-access.md) and run `SELECT usename, datname, state, count(*) FROM pg_stat_activity GROUP BY 1,2,3 ORDER BY 4 DESC;`.',
 							"3. Compare with the pool budget in `src/gcp/components/postgres.ts` (each workload's pool ceiling times its replicas). A workload above its ceiling is the bug; all within it means the budget no longer fits the instance.",
 							'',
 							'### What to change',
 							'- A pool above its ceiling: fix that workload (pool settings, a leaked connection).',
-							'- Budget too small for the number of replicas: lower a pool ceiling, or raise `max_connections` by flag in `postgres.ts` (the db-g1-small tier has little memory; check the instance first).',
+							'- Budget too small for the number of replicas: lower a pool ceiling, or raise `max_connections` by flag in `postgres.ts` (the db-f1-micro tier has little memory; check the instance first).',
 							'',
-							'Related: the `Cloud SQL Connections Near Limit` alert fires earlier, when the instance passes 45 of 47.',
+							'Related: the `Cloud SQL Connections Near Limit` alert fires earlier, when the instance passes 35 of 37.',
 						].join('\n'),
 						mimeType: 'text/markdown',
 					},
@@ -1178,7 +1178,7 @@ textPayload:"remaining connection slots"`,
 				conditions: [
 					{
 						displayName:
-							'More than 45 backends on postgres-osaka for 1 minute',
+							'More than 35 backends on postgres-osaka for 1 minute',
 						conditionThreshold: {
 							filter: pulumi.interpolate`metric.type="cloudsql.googleapis.com/database/postgresql/num_backends" AND resource.type="cloudsql_database" AND resource.labels.database_id="${cloudSqlInstance}"`,
 							aggregations: [
@@ -1193,9 +1193,10 @@ textPayload:"remaining connection slots"`,
 								},
 							],
 							comparison: 'COMPARISON_GT',
-							// 47 usable, so 2 are left when it fires. The budget's
-							// peak with 4 fan-api instances is 40 (`postgres.ts`).
-							thresholdValue: 45,
+							// Provisional. 37 usable; observed peak 31 and p99 25
+							// over the 7 days to 2026-11-30. Re-measure after two
+							// weeks and set it to the new p99 plus headroom.
+							thresholdValue: 35,
 							duration: '60s',
 							trigger: { count: 1 },
 						},
@@ -1211,15 +1212,16 @@ textPayload:"remaining connection slots"`,
 					content: [
 						'## Cloud SQL Connections Near Limit',
 						'',
-						'`postgres-osaka` has had more than 45 connections open for a minute, summed over all databases. It allows 47 usable (`max_connections` 50, 3 reserved for superusers). Past 47, Postgres refuses the next client and the `Cloud SQL Connection Slots Exhausted` alert fires. This one is the early warning. The pool ceilings add up to 40 at most, with 4 fan-api instances.',
+						'`postgres-osaka` has had more than 35 connections open for a minute, summed over all databases. It allows 37 usable (`max_connections` 40, 3 reserved for superusers). Past 37, Postgres refuses the next client and the `Cloud SQL Connection Slots Exhausted` alert fires. This one is the early warning. Normal load peaks near 31 (p99 near 25).',
 						'',
 						'### What to check',
-						"1. Is a rollout running? Several workloads rolling at once keep two Pods' pools open for a while. If it has finished and the count falls under 45 by itself, nothing more is needed (the alert closes within an hour): `kubectl get pods -A --sort-by=.metadata.creationTimestamp | tail`.",
+						"1. Is a rollout running? Several workloads rolling at once keep two Pods' pools open for a while. If it has finished and the count falls under 35 by itself, nothing more is needed (the alert closes within an hour): `kubectl get pods -A --sort-by=.metadata.creationTimestamp | tail`.",
 						'2. If it stays high, find who holds the connections with the ephemeral `db-proxy` Pod (docs/runbooks/cloud-sql-access.md): `SELECT usename, datname, state, count(*) FROM pg_stat_activity GROUP BY 1,2,3 ORDER BY 4 DESC;`. Many `idle` rows of one user mean a pool larger than its ceiling in `src/gcp/components/postgres.ts`.',
 						'',
 						'### What to change',
 						'- A workload above its pool ceiling: fix it there.',
-						'- Normal load now fits poorly in 47: lower a ceiling or raise `max_connections` by flag in `src/gcp/components/postgres.ts`.',
+						'- Normal load now fits poorly in 37: lower a ceiling or raise `max_connections` by flag in `src/gcp/components/postgres.ts`.',
+						'- The threshold itself is provisional (set from 7 days of data). If this fires on ordinary load, raise it toward 36 rather than ignoring it.',
 					].join('\n'),
 					mimeType: 'text/markdown',
 				},

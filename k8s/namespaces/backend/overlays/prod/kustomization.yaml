@@ -156,9 +156,10 @@ patches:
   # A release can still answer 503 for a few seconds on this single replica: GKE
   # Autopilot's node scale-down may evict the fresh Pod right after a rollout
   # (measured on fan-web, OpenSpec change add-prod-preview-release, 2026-11-25),
-  # and minReadySeconds cannot prevent that. A second replica waits for the
-  # database to move to db-g1-small, whose connection budget counts two
-  # (src/gcp/components/postgres.ts).
+  # and minReadySeconds cannot prevent that. A second replica is blocked by the
+  # database: every pool above doubles with a second replica (the budget table in
+  # src/gcp/components/postgres.ts counts 21 of 37 slots with one), so two Pods
+  # need the larger tier first.
   - target:
       kind: Deployment
       name: fan-api
