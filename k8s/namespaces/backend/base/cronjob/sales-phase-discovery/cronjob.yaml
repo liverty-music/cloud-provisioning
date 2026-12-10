@@ -21,6 +21,9 @@ spec:
       # failure (an unreachable dependency, an API quota) that a retry would
       # hit again; the next scheduled run is the retry.
       backoffLimit: 0
+      # A run that has not finished after two hours is hung, or its Pod can
+      # never start; it is stopped rather than blocking every later run.
+      activeDeadlineSeconds: 7200
       template:
         spec:
           terminationGracePeriodSeconds: 120
