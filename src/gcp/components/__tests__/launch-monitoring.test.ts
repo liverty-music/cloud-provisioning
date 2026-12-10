@@ -298,15 +298,18 @@ describe('platform limits', () => {
 		).toBe('600s')
 	})
 
-	it('alerts above 5 email send failures in 10 minutes', () => {
-		expect(inputs('log-metric-email-send-failures').filter).toContain(
+	it('alerts on a single email that could not be sent', () => {
+		const log = condition('alert-email-send-failures').conditionMatchedLog
+		expect(log.filter).toContain(
 			'jsonPayload.msg="email rejected by Postmark"',
 		)
-		const threshold = condition(
-			'alert-email-send-failures',
-		).conditionThreshold
-		expect(threshold.thresholdValue).toBe(5)
-		expect(threshold.aggregations[0].alignmentPeriod).toBe('600s')
+		expect(log.filter).toContain(
+			'jsonPayload.msg="email could not reach Postmark"',
+		)
+		expect(
+			inputs('alert-email-send-failures').alertStrategy
+				.notificationRateLimit.period,
+		).toBe('600s')
 	})
 })
 
