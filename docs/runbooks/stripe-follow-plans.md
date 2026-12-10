@@ -35,25 +35,24 @@ Stripe Prices cannot change. Changing `unitAmount` in `src/stripe/follow-plan.ts
 
 Why by hand: Stripe has no API for the subscription retry and failed-payment email settings; they exist only in the Dashboard (the first case in AGENTS.md, "the service has no API").
 
-Do this once in every Stripe account the plans run on (the prod stack's `pannpers.dev sandbox`, and the `dev` sandbox when dev runs again):
+Each Stripe account keeps its own settings. The live account `pannpers.dev` needs all three below before fans are charged for real. A sandbox needs only the first two, which decide what the backend receives when a test payment fails; Stripe does not email customers from a sandbox ([Stripe: testing](https://docs.stripe.com/testing-use-cases)).
 
-1. Dashboard → Settings → Billing → **Subscriptions and emails** → **Manage failed payments for subscriptions**.
-2. Retries: turn on **Smart Retries**.
-3. **If all retries for a payment fail**: choose **Cancel the subscription**. The backend then receives `customer.subscription.deleted` and returns the fan to LIVE HOUSE, keeping the artists by hype level.
-4. Under **Email customers**, turn on **Send emails when card payments fail**.
-5. Save.
+1. **Billing → Revenue recovery → Retries**, under **Card payments** choose **Manage**: select **Smart Retries**, up to 8 times within 2 weeks.
+2. On the same tab, under **Subscription status**, **If all retries for a payment fail**: choose **cancel the subscription**. The backend then receives `customer.subscription.deleted` and returns the fan to LIVE HOUSE, keeping the artists by hype level.
+3. Live account only: **Billing → Revenue recovery → Emails**: turn on **Send emails when card payments fail**, with **Link to a Stripe hosted page**.
 
-Verify by reading the same page again, and record the date below.
+Verify by reading the same pages again, and record the date below.
 
-| Account | Set on | By |
-|---|---|---|
-| `pannpers.dev sandbox` (prod stack) | | |
-| `dev` sandbox | not yet (dev stopped) | |
+| Account | Retries and cancellation | Failed-payment email | Checked on |
+|---|---|---|---|
+| `pannpers.dev` (live) | set | on | 2026-12-10 |
+| `pannpers.dev sandbox` (prod stack until the switch to live) | set | not needed | 2026-12-10 |
+| `dev` sandbox | not yet (dev stopped) | not needed | |
 
 ## When dev runs again
 
 1. Put a secret key (`sk_test_…`) of the `dev` sandbox into ESC `liverty-music/dev` `pulumiConfig.stripeSecretKey`, or extend `followPlanApiKey` in `src/index.ts` to dev with such a key.
 2. Remove the `env === 'prod'` condition from `followPlanApiKey`, run `pulumi up -s dev`, and copy the three ids into `k8s/namespaces/backend/overlays/dev/fan-api/configmap.env`.
-3. Make the failed-payment settings above in the `dev` sandbox.
+3. Make the retry and cancellation settings above in the `dev` sandbox.
 
 Until then the dev backend has no follow plan ids and refuses to start; dev is stopped (`workloadEnabled: false`).
