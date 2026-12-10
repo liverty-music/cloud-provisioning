@@ -104,6 +104,10 @@ describe('Cloud Armor policy of the fan API', () => {
 
 			expect(policy.notificationChannels).toEqual([CHAT])
 			expect(policy.displayName).toContain('(observing)')
+			// The query in the alert finds the same requests the metric counts.
+			expect(policy.documentation.content).toContain(
+				metric.filter.slice(metric.filter.indexOf('jsonPayload')),
+			)
 			expect(
 				policy.conditions[0].conditionPrometheusQueryLanguage.query,
 			).toMatch(

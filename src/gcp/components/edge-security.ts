@@ -198,6 +198,7 @@ export class EdgeSecurity extends pulumi.ComponentResource {
 							`resource.type="http_load_balancer"`,
 							`jsonPayload.${field}.name="${fanApiSecurityPolicyName}"`,
 							`jsonPayload.${field}.priority=${rule.priority}`,
+							...matched,
 							'```',
 						].join('\n'),
 						mimeType: 'text/markdown',
