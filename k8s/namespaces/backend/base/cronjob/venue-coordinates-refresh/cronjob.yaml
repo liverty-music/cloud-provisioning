@@ -18,6 +18,9 @@ spec:
       # refresh are listed again by the next day's run, and their coordinates
       # stay until they are 30 days old.
       backoffLimit: 0
+      # A run that has not finished after two hours is hung, or its Pod can
+      # never start; it is stopped rather than blocking every later run.
+      activeDeadlineSeconds: 7200
       template:
         spec:
           terminationGracePeriodSeconds: 120

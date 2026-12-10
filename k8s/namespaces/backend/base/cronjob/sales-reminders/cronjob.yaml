@@ -17,6 +17,11 @@ spec:
       # failure (an unreachable dependency, an API quota) that a retry would
       # hit again; the next scheduled run is the retry.
       backoffLimit: 0
+      # A run takes seconds. One that has not finished after ten minutes is
+      # hung, or its Pod can never start (its ConfigMap was replaced between
+      # the Job's creation and the container's); it is stopped before the next
+      # run is due, which `concurrencyPolicy: Forbid` would otherwise skip.
+      activeDeadlineSeconds: 600
       template:
         spec:
           terminationGracePeriodSeconds: 120
