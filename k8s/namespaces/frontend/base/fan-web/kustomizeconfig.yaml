@@ -8,3 +8,8 @@ nameReference:
     kind: GCPBackendPolicy
   - path: spec/targetRef/name
     kind: HealthCheckPolicy
+- kind: GCPHTTPFilter
+  group: networking.gke.io
+  fieldSpecs:
+  - path: spec/rules/filters/extensionRef/name
+    kind: HTTPRoute

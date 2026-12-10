@@ -31,6 +31,9 @@ CRDS_CATALOG_REF ?= ad3b08c5045129d7bb1eeffd8e61719b2c8dd1e2
 # published per released version and the catalog is pinned to a commit, so a
 # cached copy does not go stale; changing either variable changes the URL.
 KUBECONFORM_CACHE ?= $(HOME)/.cache/kubeconform
+# k8s/schemas holds the schemas of GKE-managed CRDs the catalog does not have,
+# copied from the cluster:
+#   kubectl get crd <plural>.<group> -o json | jq '.spec.versions[] | select(.name=="<version>").schema.openAPIV3Schema'
 
 lint-k8s:
 	node scripts/check-zitadel-login-image.ts
@@ -52,6 +55,7 @@ lint-k8s:
 		-skip CustomResourceDefinition \
 		-schema-location default \
 		-schema-location '/tmp/crd-schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+		-schema-location 'k8s/schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
 		-schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/$(CRDS_CATALOG_REF)/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
 		/tmp/rendered
 
