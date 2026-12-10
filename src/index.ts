@@ -169,6 +169,16 @@ const env = pulumi.getStack() as Environment
 // NOTE: destroying this resource deletes the endpoint at Stripe and stops
 // delivery of the dispute/refund events the settlement flow depends on. Treat
 // removing it — or renaming it such that its URN changes — as a production change.
+
+// Being replaced by the official Stripe provider (OpenSpec change
+// `adopt-official-stripe-provider`). `retainOnDelete` makes Pulumi forget these
+// entries without calling Stripe when the next change removes them; without it,
+// that removal would archive the follow plan Product and deactivate the billing
+// page configuration the new resources take over.
+const retainedStripeResource: pulumi.CustomResourceOptions = {
+	retainOnDelete: true,
+}
+
 const stripeWebhookUrl =
 	env === 'prod'
 		? 'https://api.liverty-music.app/stripe-webhook'
@@ -183,16 +193,11 @@ const stripeWebhookEndpoint = stripeWebhookAdminKey
 					'Liverty Music — completed card authentications and charges, transfer, payout, refund, dispute and follow plan subscription events',
 				enabledEvents: stripeWebhookEvents,
 			},
-			// protect: true — deleting the endpoint stops Stripe delivering the
-			// dispute and refund events the settlement flow depends on, and it
-			// would fail silently: money-out keeps working, only the clawback
-			// path goes dark. A `pulumi destroy --target`, a URN-changing rename
-			// or an admin's slip should not be able to do that. Removal requires
-			// a deliberate `pulumi state unprotect` first — the same
-			// blast-radius-proportional barrier used on the prod-CI Artifact
-			// Registry grants. This does not change what `delete` does; it
-			// changes whether Pulumi will run it without being asked twice.
-			{ protect: true },
+			// protect is off only while the endpoint moves to the official
+			// provider: protect would stop Pulumi from dropping this entry, and
+			// retainOnDelete keeps the endpoint at Stripe. The new resource sets
+			// protect again.
+			{ ...retainedStripeResource, protect: false },
 		)
 	: undefined
 
@@ -214,6 +219,7 @@ const stripePaymentMethodDomain =
 					apiKey: stripeSecretKey,
 					domainName: 'liverty-music.app',
 				},
+				retainedStripeResource,
 			)
 		: undefined
 export const stripeApplePayStatus = stripePaymentMethodDomain?.applePayStatus
@@ -225,10 +231,14 @@ export const stripeGooglePayStatus = stripePaymentMethodDomain?.googlePayStatus
 // Prod only, for the same restricted-key reason as the domain above.
 const stripeWalletPreferences =
 	env === 'prod' && stripeSecretKey
-		? new StripePaymentMethodPreferences('stripe-wallet-payment-methods', {
-				apiKey: stripeSecretKey,
-				preferences: { apple_pay: 'on', google_pay: 'on' },
-			})
+		? new StripePaymentMethodPreferences(
+				'stripe-wallet-payment-methods',
+				{
+					apiKey: stripeSecretKey,
+					preferences: { apple_pay: 'on', google_pay: 'on' },
+				},
+				retainedStripeResource,
+			)
 		: undefined
 export const stripeWalletAvailability = stripeWalletPreferences?.available
 
@@ -245,26 +255,34 @@ export const stripeWalletAvailability = stripeWalletPreferences?.available
 // (docs/runbooks/stripe-follow-plans.md).
 const followPlanApiKey = env === 'prod' ? stripeSecretKey : undefined
 const followPlanProduct = followPlanApiKey
-	? new StripeProduct('stripe-follow-plan-product', {
-			apiKey: followPlanApiKey,
-			name: followPlanProductName,
-		})
+	? new StripeProduct(
+			'stripe-follow-plan-product',
+			{
+				apiKey: followPlanApiKey,
+				name: followPlanProductName,
+			},
+			retainedStripeResource,
+		)
 	: undefined
 export const stripeFollowPlanPriceIds = followPlanProduct
 	? Object.fromEntries(
 			followPlanPaidTiers.map(
 				({ tier, backendTier, resourceName, unitAmount }) => [
 					tier,
-					new StripeRecurringPrice(resourceName, {
-						apiKey: followPlanApiKey as pulumi.Output<string>,
-						productId: followPlanProduct.productId,
-						unitAmount,
-						currency: 'jpy',
-						interval: 'month',
-						taxBehavior: 'inclusive',
-						nickname: tier,
-						followPlanTier: backendTier,
-					}).priceId,
+					new StripeRecurringPrice(
+						resourceName,
+						{
+							apiKey: followPlanApiKey as pulumi.Output<string>,
+							productId: followPlanProduct.productId,
+							unitAmount,
+							currency: 'jpy',
+							interval: 'month',
+							taxBehavior: 'inclusive',
+							nickname: tier,
+							followPlanTier: backendTier,
+						},
+						retainedStripeResource,
+					).priceId,
 				],
 			),
 		)
@@ -277,6 +295,7 @@ export const stripeFollowPlanBillingPortalConfigurationId = followPlanApiKey
 				name: 'Follow plan: card and receipts only',
 				defaultReturnUrl: planScreenUrl(env),
 			},
+			retainedStripeResource,
 		).configurationId
 	: undefined
 
