@@ -1,0 +1,16 @@
+# Cloud CDN for the fan web app. The cache follows the Cache-Control that
+# fan-web's Caddy sends: content-hashed built files are cached for a year,
+# page documents and the service worker say `no-cache`, so a release shows on
+# the next load. IAP and Cloud CDN cannot share a Gateway; no route uses IAP.
+# https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cloud-cdn-gateway
+apiVersion: networking.gke.io/v1
+kind: GCPHTTPFilter
+metadata:
+  name: cdn-filter
+  annotations:
+    # Created before the route that references it: a route naming a missing
+    # filter answers errors.
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  cachePolicy:
+    cacheMode: USE_ORIGIN_HEADERS

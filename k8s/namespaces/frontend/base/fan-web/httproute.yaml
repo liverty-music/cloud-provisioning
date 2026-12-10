@@ -16,3 +16,9 @@ spec:
   - backendRefs:
     - name: svc
       port: 80
+    filters:
+    - type: ExtensionRef
+      extensionRef:
+        group: networking.gke.io
+        kind: GCPHTTPFilter
+        name: cdn-filter

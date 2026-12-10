@@ -10,6 +10,7 @@ resources:
 - httproute.yaml
 - backend-policy.yaml
 - health-check-policy.yaml
+- cdn-filter.yaml
 
 configurations:
 - kustomizeconfig.yaml
