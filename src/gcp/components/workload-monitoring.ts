@@ -12,7 +12,7 @@ export interface WorkloadMonitoringArgs {
  * error shows (OpenSpec `backend/process/failure-alerts`).
  *
  * The metrics come from the kube-state-metrics Deployment in
- * `k8s/namespaces/backend/overlays/prod/kube-state-metrics`, which watches only
+ * `k8s/namespaces/kube-state-metrics/overlays/prod`, which watches only
  * the `backend` namespace. GKE's managed kube state metrics report no
  * termination reason, so an OOM kill could not be told from any other restart.
  *
