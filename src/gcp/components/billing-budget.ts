@@ -39,27 +39,6 @@ export function declareBillingBudget(args: BillingBudgetArgs): void {
 		{ parent },
 	)
 
-	// The APIs of the removed chat relay. They stay declared for one prod
-	// update so that Pulumi records `retainOnDelete`; removing them afterwards
-	// leaves the APIs on, where disabling one that others depend on would fail
-	// the update.
-	for (const api of [
-		'pubsub',
-		'eventarc',
-		'workflows',
-		'workflowexecutions',
-	]) {
-		new gcp.projects.Service(
-			api,
-			{
-				project: projectId,
-				service: `${api}.googleapis.com`,
-				disableOnDestroy,
-			},
-			{ parent, retainOnDelete: true },
-		)
-	}
-
 	const emailChannel = new gcp.monitoring.NotificationChannel(
 		'billing-alert-email',
 		{
