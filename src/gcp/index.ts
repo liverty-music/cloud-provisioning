@@ -7,6 +7,7 @@ import type { Environment } from '../config.js'
 import { AnalyticsWarehouseComponent } from './components/analytics-warehouse.js'
 import { declareBillingBudget } from './components/billing-budget.js'
 import { BillingExportComponent } from './components/billing-export.js'
+import { EdgeSecurity } from './components/edge-security.js'
 import { KmsComponent } from './components/kms.js'
 import { KubernetesComponent } from './components/kubernetes.js'
 import { MonitoringComponent } from './components/monitoring.js'
@@ -1022,6 +1023,7 @@ export class Gcp {
 					...shared,
 					clusterName: clusterNameByEnv[environment],
 				})
+				new EdgeSecurity('edge-security', shared)
 			}
 		}
 
