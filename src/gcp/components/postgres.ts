@@ -208,84 +208,59 @@ export class PostgresComponent extends pulumi.ComponentResource {
 		//   3. `pulumi destroy --target <urn>`     (now safe)
 		// Reversing 1↔2 leaves Pulumi willing to call delete but the API
 		// rejects with HTTP 400 because the instance is still locked.
-		// Connection budget (prod, one replica per workload). The default
-		// `max_connections` of `db-f1-micro` is 25 (Cloud SQL sets it from the
-		// memory: about 0.5 GB gives 25, 1.7 GB gives 50). A release exhausted the
-		// 22 slots left after the superuser reserve, so prod sets `max_connections`
-		// to 40 by flag below (dev keeps the default). PostgreSQL reserves 3 for superusers by default
-		// (`superuser_reserved_connections`; Cloud SQL's own value was not
-		// verified), which leaves 37 for the workloads below. Each number is the
-		// pool ceiling set in that workload's manifest, and pools open connections
-		// lazily. Update the table in the same change that edits a pool.
+		// Connection budget (prod, `db-g1-small`). Its default `max_connections`
+		// is 50 (Cloud SQL sets it from the memory: 1.7 GB gives 50, dev's
+		// 0.6 GB `db-f1-micro` gives 25). PostgreSQL reserves 3 for superusers by
+		// default (`superuser_reserved_connections`; Cloud SQL's own value was
+		// not verified), which leaves 47 for the workloads below. Each number is
+		// the pool ceiling set in that workload's manifest, and pools open
+		// connections lazily. Update the table in the same change that edits a
+		// pool or a replica count.
 		//
-		//   workload                ceiling  why this many
-		//   Zitadel                    4     2 projection workers + 2 for requests
-		//   workflow-worker            5     one pool shared by the workflows and DBOS (DBOS's minimum)
-		//   fan-api                    3     the fan API; its DBOS client keeps 1 for LISTEN
-		//   fan-api-candidate          2     the preview lane; it keeps 1 for LISTEN
-		//   event-consumer             2     the NATS consumer
-		//   admin-console-api          2     the DBOS client keeps 1 for LISTEN
-		//   organizer-console-api      1
-		//   reception-api              1
-		//   series-image-consumer      1
-		//   always on                 21
+		//   workload                ceiling  instances  slots   why this many
+		//   Zitadel                    4         2         8    2 projection workers + 2 for requests
+		//   fan-api                    3       2 to 4    6-12   the fan API (HPA); its DBOS client keeps 1 for LISTEN
+		//   workflow-worker            5         1         5    one pool shared by the workflows and DBOS (DBOS's minimum)
+		//   fan-api-candidate          2         1         2    the preview lane; it keeps 1 for LISTEN
+		//   event-consumer             2         1         2    the NATS consumer
+		//   admin-console-api          2         1         2    the DBOS client keeps 1 for LISTEN
+		//   organizer-console-api      1         1         1
+		//   reception-api              1         1         1
+		//   series-image-consumer      1         1         1
+		//   always on                                     28-34
 		//   CronJobs (UTC): sales-reminders (2) every 15 minutes; concert-discovery
 		//   (2) at 09:00; artist-image-sync (1) at 10:00; artist-hero-mirror (1) at
 		//   10:30; sales-phase-discovery (1) at 12:00; official-site-refresh (1) and venue-coordinates-refresh (1)
 		//   together at 19:00; artist-refresh (1) at 20:00; musicbrainz-import (1) at
 		//   18:00, which runs about 65 minutes and so is still running when the
 		//   two 19:00 jobs start.
-		//   At the ceilings the worst overlap is 5 (sales-reminders with the
-		//   import and the two 19:00 jobs), so 26 of 37. A run that lasts past
-		//   20:00 (activeDeadlineSeconds allows four hours) also meets
-		//   artist-refresh; that is one more connection (27 of 37).
+		//   At the ceilings the worst overlap is 6 (sales-reminders with the
+		//   import, the two 19:00 jobs and an artist-refresh), so the peak is
+		//   34 to 40 of 47.
 		//
-		// What exhausts the slots is a release, not the steady state. 7 days to
-		// 2026-11-25 averaged 12 connections for the application database and 4
-		// for Zitadel (hourly maxima 18 and 8, not necessarily in the same hour),
-		// and the pools are close to what the workloads use (peak active
-		// connections: API Pods 2, event-consumer 2, workflow-worker 5, CronJobs
-		// 1), so there is little to trim. But a backend release rolls every
-		// workload at once, and an old Pod keeps its pool until it exits (a 120 s
-		// preStop, then the shutdown) while the new Pod opens its own, so each
-		// rolled workload holds two pools for two to three minutes. On
-		// 2026-11-25 that failed 37 fan-api requests. A strategy of `maxSurge: 0`
-		// does not change this: the replacement starts as soon as the old Pod
-		// begins to terminate.
+		// The fan-api HPA stops at 4: 5 would put the peak at 43 and leave too
+		// little for a release.
 		//
-		// So the peak of a release is not bounded by the table. At the ceilings
-		// it could reach twice the 21 always on (42, above the 37) if everything
-		// rolled together; it holds only because pools open lazily and the rollouts
-		// do not line up.
+		// What exhausts the slots is a release, not the steady state. A backend
+		// release rolls every workload at once, and an old Pod keeps its pool
+		// until it exits (a 120 s preStop, then the shutdown) while the new Pod
+		// opens its own, so each rolled workload holds two pools for two to
+		// three minutes. On 2026-11-25 that exhausted the slots of the smaller
+		// tier and failed 37 fan-api requests. `maxSurge: 0` and ArgoCD sync
+		// waves would not help: the old Pods are what linger. It holds because
+		// pools open lazily and the rollouts do not line up.
 		// Zitadel exports no pool metrics, so its 4 is judged from the connection
-		// count alone (hourly mean 4.1, which includes idle connections): if
-		// login slows, raise it to 5 first.
+		// count alone: if login slows, raise it to 5 first.
 		//
-		// The overlap lasts as long as an old Pod's preStop plus shutdown. A
-		// shorter preStop (the 120 s is there for load balancer draining; check
-		// what each API needs) would shorten it, and a larger tier would raise the
-		// limit. `maxSurge: 0` (also on the candidate lane) and ArgoCD sync waves
-		// would not: a wave waits for the new Pods, not for the old ones to exit.
-		// None of these has been tried.
+		// If this budget is outgrown (the `Cloud SQL Connections Near Limit`
+		// alert), the next lever is raising `max_connections` by flag, after
+		// checking the memory this tier has left: nothing has measured it per
+		// connection. `db-g1-small` is a shared-core tier, outside the Cloud SQL
+		// SLA like `db-f1-micro`; managed connection pooling needs Enterprise
+		// Plus, so it is not an option here.
 		//
-		// Restoring HA at launch (`replicas: 2`, overlays/prod/kustomization.yaml)
-		// doubles every pool above, so it needs the larger tier below.
-		//
-		// Why 40, and what to watch. Over 7 days to 2026-11-25 the instance used
-		// 21% of its 614 MiB of memory on average and 31% at the peak (Cloud
-		// Monitoring `database/memory/components`), and CPU 16% on average (55%
-		// at the hourly peak). More connections cost memory (the PostgreSQL docs
-		// give no per-connection figure), and Google's docs warn that IAM database
-		// authentication on a shared-core instance can be slow or time out when
-		// CPU is high; `db-f1-micro` is also outside the Cloud SQL SLA. Remove the
-		// flag if memory use passes 70% or connection latency and timeouts rise.
-		//
-		// If this budget is outgrown, the next step is a larger tier, not another
-		// pool trimmed. `db-g1-small` defaults to 50 (the memory table above) and
-		// costs about 7.2 yen per hour in Osaka against 2.2 now (list prices of
-		// 2026-11-25, Cloud Billing Catalog), about 3,700 yen more per month.
-		// Managed connection pooling needs Enterprise Plus, so it is not an option
-		// on this tier.
+		// Changing the tier restarts the instance (offline for under 60 seconds
+		// on Enterprise edition, per Cloud SQL "Edit instances").
 		const postgresDbName = `postgres-${regionName}`
 		const instance = new gcp.sql.DatabaseInstance(
 			postgresDbName,
@@ -296,7 +271,11 @@ export class PostgresComponent extends pulumi.ComponentResource {
 				databaseVersion: 'POSTGRES_18',
 				deletionProtection: true,
 				settings: {
-					tier: 'db-f1-micro', // Small Start (Shared CPU)
+					// Shared core in both. Dev stays on the smaller tier: it is
+					// stopped, and a stopped instance rejects a settings change,
+					// which would fail the dev `pulumi up` every merge runs.
+					tier:
+						environment === 'prod' ? 'db-g1-small' : 'db-f1-micro',
 					edition: 'ENTERPRISE', // Standard Edition
 					availabilityType,
 					activationPolicy: workloadEnabled ? 'ALWAYS' : 'NEVER',
@@ -342,14 +321,6 @@ export class PostgresComponent extends pulumi.ComponentResource {
 						recordClientAddress: false,
 					},
 					databaseFlags: [
-						// Prod only. Dev keeps the tier default of 25: it is stopped,
-						// and a stopped instance rejects a settings change, so a flag
-						// tied to `workloadEnabled` would be proposed for removal
-						// each time dev is stopped again. Changing it restarts the
-						// database. See the connection budget above.
-						...(environment === 'prod'
-							? [{ name: 'max_connections', value: '40' }]
-							: []),
 						{ name: 'cloudsql.iam_authentication', value: 'on' },
 						{ name: 'log_checkpoints', value: 'on' },
 						{ name: 'log_connections', value: 'on' },
