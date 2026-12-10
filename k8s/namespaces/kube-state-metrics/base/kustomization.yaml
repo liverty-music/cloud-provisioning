@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# kube-state-metrics for the backend namespace only: the source of the "killed
+# for memory" and "short of instances" alerts (workload-monitoring.ts, OpenSpec
+# backend/process/failure-alerts). GKE's managed kube state metrics have no
+# termination reason, so they cannot tell an OOM kill from any other restart.
+# Prod only: dev has no alerts.
+#
+# Its own ArgoCD Application, deployed into the backend namespace: the backend
+# overlay patches every Deployment there (release version, telemetry), which
+# this one must not get. It is not a backend process, so it has no per-workload
+# ERROR-log alert; the "Backend Workload Metrics Missing" alert covers it.
+resources:
+- serviceaccount.yaml
+- rbac.yaml
+- deployment.yaml
+- podmonitoring.yaml

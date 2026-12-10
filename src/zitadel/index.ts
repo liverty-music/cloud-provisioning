@@ -16,6 +16,7 @@ import { HumanAdminComponent } from './components/human-admin.js'
 import { MachineUserComponent } from './components/machine-user.js'
 import { OrganizerConsoleComponent } from './components/organizer-console.js'
 import { OrganizerProvisionerComponent } from './components/organizer-provisioner.js'
+import { SigninProbeUserComponent } from './components/signin-probe-user.js'
 import { SmtpComponent } from './components/smtp.js'
 import {
 	adminOrgIdMap,
@@ -77,6 +78,7 @@ export * from './components/machine-user.js'
 export * from './components/organizer-console.js'
 export * from './components/organizer-provisioner.js'
 export * from './components/secrets.js'
+export * from './components/signin-probe-user.js'
 export * from './components/smtp.js'
 export * from './constants.js'
 export * from './dynamic/index.js'
@@ -196,6 +198,8 @@ export class Zitadel {
 	public readonly smtp: SmtpComponent
 	public readonly actionsV2: ActionsV2Component
 	public readonly machineUser: MachineUserComponent
+	/** Role-less machine user the sign-in uptime check signs in as. */
+	public readonly signinProbe: SigninProbeUserComponent
 	public readonly googleAdminIdp: GoogleAdminIdpComponent
 	public readonly adminOrgConfig: AdminOrgConfigComponent
 	public readonly humanAdmin: HumanAdminComponent
@@ -539,6 +543,11 @@ export class Zitadel {
 		})
 
 		this.machineKeyDetails = this.machineUser.keyDetails
+
+		this.signinProbe = new SigninProbeUserComponent(name, {
+			orgId: this.productOrg.id,
+			provider: this.provider,
+		})
 
 		// Dedicated passkey-recovery machine user (ORG_OWNER on the product org,
 		// the only org role with `user.passkey.write`). Its key flows to GSM

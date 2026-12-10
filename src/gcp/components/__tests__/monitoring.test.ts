@@ -108,6 +108,23 @@ describe('Container Crash Loop alert', () => {
 	// adds and removes nodes many times a day, so the group's sum passed the
 	// threshold with no crash. The Monitoring API accepts only a negation of
 	// one restriction, so the exclusion is by container name.
+	// @spec components/infrastructure/backend/process/failure-alerts "Restart loop"
+	it('fires above 3 restarts in 30 minutes, naming the workload', async () => {
+		const policy = await policyOf('alert-container-crash-loop')
+		const condition = (policy.conditions as ThresholdCondition[])[0]
+			.conditionThreshold
+
+		expect(condition.comparison).toBe('COMPARISON_GT')
+		expect(condition.thresholdValue).toBe(3)
+		expect(condition.aggregations[0]).toMatchObject({
+			alignmentPeriod: '1800s',
+			groupByFields: [
+				'resource.label.namespace_name',
+				'resource.label.container_name',
+			],
+		})
+	})
+
 	it('leaves out csi-driver-registrar and counts every other container', async () => {
 		const policy = await policyOf('alert-container-crash-loop')
 		const condition = (policy.conditions as ThresholdCondition[])[0]

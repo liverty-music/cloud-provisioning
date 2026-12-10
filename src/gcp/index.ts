@@ -5,6 +5,7 @@ import * as tls from '@pulumi/tls'
 import type { CloudflareConfig } from '../cloudflare/config.js'
 import type { Environment } from '../config.js'
 import { AnalyticsWarehouseComponent } from './components/analytics-warehouse.js'
+import { declareBillingBudget } from './components/billing-budget.js'
 import { BillingExportComponent } from './components/billing-export.js'
 import { KmsComponent } from './components/kms.js'
 import { KubernetesComponent } from './components/kubernetes.js'
@@ -15,10 +16,16 @@ import {
 	type PostmarkDnsConfig,
 } from './components/network.js'
 import { ObjectStorageComponent } from './components/object-storage.js'
+import { PlatformMonitoring } from './components/platform-monitoring.js'
 import type { PostgresAvailabilityType } from './components/postgres.js'
 import { PostgresComponent } from './components/postgres.js'
 import { type GcpConfig, ProjectComponent } from './components/project.js'
+import {
+	PublicEndpointMonitoring,
+	type SigninProbeCredentials,
+} from './components/public-endpoint-monitoring.js'
 import { WorkloadIdentityComponent } from './components/workload-identity.js'
+import { WorkloadMonitoring } from './components/workload-monitoring.js'
 import { ZitadelMonitoringComponent } from './components/zitadel-monitoring.js'
 import { RegionNames, Regions } from './region.js'
 
@@ -96,6 +103,9 @@ export interface GcpArgs {
 	passwordSetupRefusalSigningKey?: pulumi.Output<string>
 	cloudflareConfig: CloudflareConfig
 	postmarkConfig: PostmarkDnsConfig
+	/** Client credentials of the Zitadel user the sign-in uptime check uses.
+	 *  Present when the Zitadel workload is provisioned. */
+	signinProbe?: SigninProbeCredentials
 	/** Zitadel machine key JWT profile JSON. Stored in Secret Manager for backend use. */
 	zitadelMachineKey?: pulumi.Output<string>
 	/** Whether the self-hosted Zitadel workload is provisioned in this stack.
@@ -230,6 +240,7 @@ export class Gcp {
 			zitadelOrganizerProvisionerKey,
 			zitadelFanPasskeyRecoveryKey,
 			zitadelIntrospectionKeys,
+			signinProbe,
 			workloadEnabled,
 			postgresAvailabilityType,
 		} = args
@@ -934,6 +945,7 @@ export class Gcp {
 		// in any given env's stack state. Also gated on `workloadEnabled`:
 		// alert policies reference cluster log filters that match nothing
 		// while the cluster is destroyed (dev shutdown mode).
+		let alertChannels: pulumi.Input<string>[] | undefined
 		if (
 			workloadEnabled &&
 			gcpConfig.monitoring?.slackNotificationChannels
@@ -980,6 +992,37 @@ export class Gcp {
 				],
 				googleChatChannels: monitoring.googleChatChannels,
 			})
+			alertChannels = monitoring.notificationChannels
+
+			// What a fan sees, backend workloads and platform limits. Prod
+			// only: the probed hostnames and the kube-state-metrics Deployment
+			// exist only there.
+			if (environment === 'prod') {
+				if (!signinProbe) {
+					throw new Error(
+						'signinProbe is required in prod: the sign-in uptime check needs the Zitadel probe user',
+					)
+				}
+				const shared = {
+					projectId: this.projectId,
+					notificationChannels: monitoring.notificationChannels,
+				}
+				new PublicEndpointMonitoring('public-endpoint-monitoring', {
+					...shared,
+					webHost: 'liverty-music.app',
+					apiHost: 'api.liverty-music.app',
+					authHost: 'auth.liverty-music.app',
+					signinProbe,
+				})
+				new WorkloadMonitoring('workload-monitoring', {
+					...shared,
+					clusterName: clusterNameByEnv[environment],
+				})
+				new PlatformMonitoring('platform-monitoring', {
+					...shared,
+					clusterName: clusterNameByEnv[environment],
+				})
+			}
 		}
 
 		// 9. Cost Guardrails (all envs).
@@ -991,71 +1034,15 @@ export class Gcp {
 		// cap, which the owner sets by hand: see
 		// docs/runbooks/paid-api-limits.md.
 		if (gcpConfig.billingAlertEmail) {
-			// Cloud Billing Budget needs `billingbudgets.googleapis.com`
-			// enabled on the consuming project. The `gcp.billing.Budget`
-			// resource itself doesn't have an implicit dependency on the
-			// API, so we declare it explicitly and dependsOn-link below.
-			// First prod up of this block on 2026-05-15 failed at
-			// `gcp.billing.Budget` because the API wasn't yet enabled;
-			// codifying the API enable here is the IaC fix.
-			const billingBudgetsApi = new gcp.projects.Service(
-				'billingbudgets',
-				{
-					project: this.projectId,
-					service: 'billingbudgets.googleapis.com',
-					// Mirrors `ApiService` — dev gets `false` to avoid
-					// re-enable latency on shutdown/restart cycles; prod
-					// gets `true` so a clean `pulumi destroy` flips the
-					// API off and `gcloud projects delete` can finish
-					// without a manual `gcloud services disable` pass.
-					disableOnDestroy: environment !== 'dev',
-				},
-				{ parent: this.project },
-			)
-
-			const billingEmailChannel = new gcp.monitoring.NotificationChannel(
-				'billing-alert-email',
-				{
-					project: this.projectId,
-					displayName: 'Billing alert email',
-					type: 'email',
-					labels: {
-						email_address: gcpConfig.billingAlertEmail,
-					},
-				},
-				{ parent: this.project },
-			)
-
-			new gcp.billing.Budget(
-				'cost-budget',
-				{
-					billingAccount: gcpConfig.billingAccount,
-					displayName: `liverty-music-${environment} monthly budget`,
-					budgetFilter: {
-						projects: [
-							pulumi.interpolate`projects/${this.project.number}`,
-						],
-					},
-					amount: {
-						specifiedAmount: {
-							currencyCode: 'JPY',
-							units: gcpConfig.budgetAmountJpy ?? '3000',
-						},
-					},
-					thresholdRules: [
-						{ thresholdPercent: 0.5 },
-						{ thresholdPercent: 0.9 },
-						{ thresholdPercent: 1.0 },
-					],
-					allUpdatesRule: {
-						disableDefaultIamRecipients: false,
-						monitoringNotificationChannels: [
-							billingEmailChannel.name,
-						],
-					},
-				},
-				{ parent: this.project, dependsOn: [billingBudgetsApi] },
-			)
+			declareBillingBudget({
+				environment,
+				project: this.project,
+				projectId: this.projectId,
+				billingAccount: gcpConfig.billingAccount,
+				alertEmail: gcpConfig.billingAlertEmail,
+				amountJpy: gcpConfig.budgetAmountJpy ?? '3000',
+				chatNotificationChannels: alertChannels,
+			})
 		}
 
 		// 10. Compute Engine quota for GKE nodes.

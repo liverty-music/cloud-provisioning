@@ -58,6 +58,8 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 	public readonly connectionSlotsExhaustedAlertPolicy: gcp.monitoring.AlertPolicy
 	public readonly numBackendsAlertPolicy: gcp.monitoring.AlertPolicy
 	public readonly googleChatChannels: gcp.monitoring.NotificationChannel[]
+	/** Every channel an alert posts to: Slack and Google Chat. */
+	public readonly notificationChannels: pulumi.Input<string>[]
 	public readonly salesReminderDeliveryMetric: gcp.logging.Metric
 	public readonly webPushDeliveryFailureMetric: gcp.logging.Metric
 	public readonly webPushDeliveryFailureAlertPolicy: gcp.monitoring.AlertPolicy
@@ -107,6 +109,7 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 			...slackChannels,
 			...this.googleChatChannels.map((ch) => ch.name),
 		]
+		this.notificationChannels = notificationChannels
 
 		// Log-Based Alert Policies (one per workload)
 		// appLabel MUST match each workload's live `app` pod label. Renamed by
