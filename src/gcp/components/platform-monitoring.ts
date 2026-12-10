@@ -192,48 +192,24 @@ jsonPayload.msg="successfully received Gemini response"`,
 			{ period: '600s' },
 		)
 
-		const emailFailures = new gcp.logging.Metric(
-			'log-metric-email-send-failures',
-			{
-				project: projectId,
-				name: 'email_send_failures',
-				description:
-					'Emails the backend could not send: refused by Postmark, or Postmark unreachable.',
-				filter: pulumi.interpolate`${backendLogs}
-(jsonPayload.msg="email rejected by Postmark" OR (severity>=ERROR AND SEARCH("email cannot be sent")))`,
-				metricDescriptor: {
-					metricKind: 'DELTA',
-					valueType: 'INT64',
-					unit: '1',
-				},
-			},
-			childOpts,
-		)
 		policy(
 			'alert-email-send-failures',
 			'Email Sending Failing',
 			{
-				displayName: 'More than 5 send failures in 10 minutes',
-				conditionThreshold: {
-					filter: pulumi.interpolate`metric.type="logging.googleapis.com/user/${emailFailures.name}" AND resource.type="k8s_container"`,
-					aggregations: [
-						{
-							alignmentPeriod: '600s',
-							perSeriesAligner: 'ALIGN_DELTA',
-							crossSeriesReducer: 'REDUCE_SUM',
-						},
-					],
-					comparison: 'COMPARISON_GT',
-					thresholdValue: 5,
-					duration: '0s',
-					trigger: { count: 1 },
+				displayName: 'An email could not be sent',
+				conditionMatchedLog: {
+					// The two messages the backend's Postmark client logs for
+					// every failed send.
+					filter: pulumi.interpolate`${backendLogs}
+(jsonPayload.msg="email rejected by Postmark" OR jsonPayload.msg="email could not reach Postmark")`,
 				},
 			},
 			[
-				'More than 5 emails could not be sent in 10 minutes. Purchase confirmations and notices do not reach fans.',
+				'An email could not be sent: Postmark refused it, or the backend could not reach Postmark. A purchase confirmation or notice may not reach the fan.',
 				'',
-				"Read the `email rejected by Postmark` lines (`postmark_error_code`) and Postmark's activity page.",
+				"Read the log entry (`postmark_error_code`, or `cause` when Postmark was unreachable) and Postmark's activity page.",
 			],
+			{ period: '600s' },
 		)
 
 		this.registerOutputs({})
