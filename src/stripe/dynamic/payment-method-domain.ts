@@ -1,5 +1,9 @@
 import * as pulumi from '@pulumi/pulumi'
-import { stripeApiCall, stripeErrorMessage } from './api-client.js'
+import {
+	apiKeyReplaces,
+	stripeApiCall,
+	stripeErrorMessage,
+} from './api-client.js'
 
 export interface StripePaymentMethodDomainArgs {
 	/**
@@ -137,11 +141,14 @@ export const paymentMethodDomainProvider: pulumi.dynamic.ResourceProvider = {
 		olds: PaymentMethodDomainOutputs,
 		news: PaymentMethodDomainInputs,
 	): Promise<pulumi.dynamic.DiffResult> {
-		// A new domain is a new registration. Rotating the API key changes only
-		// how we authenticate: update stores the new key for later reads and
-		// deletes, without calling Stripe.
-		const replaces =
-			olds.domainName !== news.domainName ? ['domainName'] : []
+		// A new domain is a new registration, and so is a key of the other
+		// mode. Rotating the key within one mode changes only how we
+		// authenticate: update stores the new key for later reads and deletes,
+		// without calling Stripe.
+		const replaces = [
+			...apiKeyReplaces(olds.apiKey, news.apiKey),
+			...(olds.domainName !== news.domainName ? ['domainName'] : []),
+		]
 		return {
 			changes: replaces.length > 0 || olds.apiKey !== news.apiKey,
 			replaces,

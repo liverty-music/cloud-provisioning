@@ -1,5 +1,5 @@
 import * as pulumi from '@pulumi/pulumi'
-import { stripeApiCall } from './api-client.js'
+import { apiKeyReplaces, stripeApiCall } from './api-client.js'
 import { ensureOk } from './product.js'
 
 export interface StripeRecurringPriceArgs {
@@ -129,9 +129,12 @@ export const recurringPriceProvider: pulumi.dynamic.ResourceProvider = {
 		olds: PriceOutputs,
 		news: PriceInputs,
 	): Promise<pulumi.dynamic.DiffResult> {
-		const replaces = immutablePriceFields.filter(
-			(field) => olds[field] !== news[field],
-		)
+		const replaces: string[] = [
+			...apiKeyReplaces(olds.apiKey, news.apiKey),
+			...immutablePriceFields.filter(
+				(field) => olds[field] !== news[field],
+			),
+		]
 		const changed =
 			replaces.length > 0 ||
 			olds.apiKey !== news.apiKey ||

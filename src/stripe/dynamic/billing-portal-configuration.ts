@@ -1,5 +1,5 @@
 import * as pulumi from '@pulumi/pulumi'
-import { stripeApiCall } from './api-client.js'
+import { apiKeyReplaces, stripeApiCall } from './api-client.js'
 import { ensureOk } from './product.js'
 
 export interface StripeBillingPortalConfigurationArgs {
@@ -134,7 +134,7 @@ export const billingPortalConfigurationProvider: pulumi.dynamic.ResourceProvider
 					olds.name !== news.name ||
 					olds.defaultReturnUrl !== news.defaultReturnUrl ||
 					!sameFeatures(olds.featuresEnabled),
-				replaces: [],
+				replaces: apiKeyReplaces(olds.apiKey, news.apiKey),
 				deleteBeforeReplace: false,
 			}
 		},

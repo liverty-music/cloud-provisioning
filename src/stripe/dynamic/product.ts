@@ -1,5 +1,9 @@
 import * as pulumi from '@pulumi/pulumi'
-import { stripeApiCall, stripeErrorMessage } from './api-client.js'
+import {
+	apiKeyReplaces,
+	stripeApiCall,
+	stripeErrorMessage,
+} from './api-client.js'
 
 export interface StripeProductArgs {
 	/**
@@ -74,7 +78,7 @@ export const productProvider: pulumi.dynamic.ResourceProvider = {
 	): Promise<pulumi.dynamic.DiffResult> {
 		return {
 			changes: olds.apiKey !== news.apiKey || olds.name !== news.name,
-			replaces: [],
+			replaces: apiKeyReplaces(olds.apiKey, news.apiKey),
 			deleteBeforeReplace: false,
 		}
 	},
