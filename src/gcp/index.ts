@@ -945,7 +945,6 @@ export class Gcp {
 		// in any given env's stack state. Also gated on `workloadEnabled`:
 		// alert policies reference cluster log filters that match nothing
 		// while the cluster is destroyed (dev shutdown mode).
-		let alertChannels: pulumi.Input<string>[] | undefined
 		if (
 			workloadEnabled &&
 			gcpConfig.monitoring?.slackNotificationChannels
@@ -992,7 +991,6 @@ export class Gcp {
 				],
 				googleChatChannels: monitoring.googleChatChannels,
 			})
-			alertChannels = monitoring.notificationChannels
 
 			// What a fan sees, backend workloads and platform limits. Prod
 			// only: the probed hostnames and the kube-state-metrics Deployment
@@ -1041,7 +1039,6 @@ export class Gcp {
 				billingAccount: gcpConfig.billingAccount,
 				alertEmail: gcpConfig.billingAlertEmail,
 				amountJpy: gcpConfig.budgetAmountJpy ?? '3000',
-				chatNotificationChannels: alertChannels,
 			})
 		}
 

@@ -68,7 +68,6 @@ beforeAll(async () => {
 		billingAccount: 'billing',
 		alertEmail: 'billing@example.com',
 		amountJpy: '10000',
-		chatNotificationChannels: [CHAT],
 	})
 	// The mocks register resources asynchronously.
 	await new Promise((resolve) => setTimeout(resolve, 500))
@@ -323,21 +322,14 @@ describe('billing budget', () => {
 		])
 	})
 
-	it('relays crossed thresholds to the alert chat through Pub/Sub', () => {
-		// Budgets notify email channels only.
+	it('notifies by email, without a Pub/Sub topic', () => {
+		// A topic needs Google's budget account as publisher, which the
+		// organization's domain restricted sharing refuses.
 		const rule = inputs('cost-budget').allUpdatesRule
 		expect(rule.monitoringNotificationChannels).toEqual([
 			'billing-alert-email',
 		])
-		expect(rule.pubsubTopic).toBe('billing-budget-notices-id')
-
-		const source = inputs('billing-notice-workflow').sourceContents
-		const log = condition(
-			'alert-billing-budget-threshold',
-		).conditionMatchedLog
-		expect(log.filter).toContain(
-			'jsonPayload.message="billing budget threshold exceeded"',
-		)
-		expect(source).toContain('forecastThresholdExceeded')
+		expect(rule.pubsubTopic).toBeUndefined()
+		expect(rule.disableDefaultIamRecipients).toBe(false)
 	})
 })
