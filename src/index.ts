@@ -394,6 +394,10 @@ const gcp = new Gcp({
 	postmarkConfig,
 	zitadelMachineKey,
 	zitadelEnabled: zitadel !== undefined,
+	signinProbe: zitadel && {
+		clientId: zitadel.signinProbe.clientId,
+		clientSecret: zitadel.signinProbe.clientSecret,
+	},
 	zitadelOrganizerProvisionerKey,
 	zitadelFanPasskeyRecoveryKey,
 	zitadelIntrospectionKeys,

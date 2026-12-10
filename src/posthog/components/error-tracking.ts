@@ -34,6 +34,17 @@ export interface ErrorTrackingArgs {
 type IssueEvent =
 	| '$error_tracking_issue_created'
 	| '$error_tracking_issue_reopened'
+	| '$error_tracking_issue_spiking'
+
+/** How each event is worded in Slack. */
+const MESSAGES: Record<IssueEvent, { icon: string; headline: string }> = {
+	$error_tracking_issue_created: {
+		icon: '🔴',
+		headline: 'New issue created',
+	},
+	$error_tracking_issue_reopened: { icon: '🔄', headline: 'Issue reopened' },
+	$error_tracking_issue_spiking: { icon: '📈', headline: 'Issue spiking' },
+}
 
 /**
  * A Slack alert for one issue lifecycle event. The message body is PostHog's
@@ -42,31 +53,37 @@ type IssueEvent =
  * templates evaluated when the alert fires.
  */
 function slackAlertInputs(event: IssueEvent): string {
-	const created = event === '$error_tracking_issue_created'
+	const { icon, headline } = MESSAGES[event]
+	// A spike event carries no issue status.
+	const status =
+		event === '$error_tracking_issue_spiking'
+			? []
+			: [
+					{
+						type: 'plain_text',
+						text: 'Status: {event.properties.status}',
+					},
+				]
 	const issueUrl =
 		'{project.url}/error-tracking/fingerprint/{encodeURLComponent(event.properties.fingerprint)}?timestamp={event.properties.exception_timestamp}&utm_source=alert&utm_campaign=error_tracking_alert&utm_medium=slack'
 	return JSON.stringify({
 		slack_workspace: { value: SLACK_INTEGRATION_ID },
 		channel: { value: ALERT_CHANNEL_ID },
-		text: {
-			value: created
-				? 'New issue created: {event.properties.name}'
-				: 'Issue reopened: {event.properties.name}',
-		},
+		text: { value: `${headline}: {event.properties.name}` },
 		blocks: {
 			value: [
 				{
 					type: 'header',
 					text: {
 						type: 'plain_text',
-						text: `${created ? '🔴' : '🔄'} {event.properties.name}`,
+						text: `${icon} {event.properties.name}`,
 					},
 				},
 				{
 					type: 'section',
 					text: {
 						type: 'plain_text',
-						text: created ? 'New issue created' : 'Issue reopened',
+						text: headline,
 					},
 				},
 				{
@@ -79,10 +96,7 @@ function slackAlertInputs(event: IssueEvent): string {
 				{
 					type: 'context',
 					elements: [
-						{
-							type: 'plain_text',
-							text: 'Status: {event.properties.status}',
-						},
+						...status,
 						{
 							type: 'mrkdwn',
 							text: 'Project: <{project.url}|{project.name}>',
@@ -115,7 +129,8 @@ function slackAlertInputs(event: IssueEvent): string {
  *
  * - exception autocapture stays off at the project, so the only capture path is
  *   the app's own `captureException`, which carries the banner's Error ID;
- * - a new issue and a reopened issue each post to `#alert-frontend-prod`.
+ * - a new issue, a reopened issue and an issue whose volume spikes each post
+ *   to `#alert-frontend-prod`.
  *
  * The error-tracking billing limit and rate limits have no provider resource
  * and stay manual; see docs/runbooks/frontend-error-tracking.md.
@@ -158,6 +173,13 @@ export class ErrorTracking extends pulumi.ComponentResource {
 				key: 'issue-reopened',
 				event: '$error_tracking_issue_reopened',
 				label: 'Issue reopened',
+			},
+			{
+				// An old issue that suddenly floods, such as after a bad
+				// release, creates no new issue.
+				key: 'issue-spiking',
+				event: '$error_tracking_issue_spiking',
+				label: 'Issue spiking',
 			},
 		]
 		for (const alert of alerts) {
