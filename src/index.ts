@@ -1,4 +1,5 @@
 import * as pulumi from '@pulumi/pulumi'
+import { SupportEmailRouting } from './cloudflare/components/support-email-routing.js'
 import type { CloudflareConfig } from './cloudflare/config.js'
 import type { Environment } from './config.js'
 import type { GcpConfig } from './gcp/components/project.js'
@@ -89,6 +90,15 @@ const stripeTestSecretKey = config.getSecret('stripeTestSecretKey')
 // the secret is not created and the build uploads nothing. See
 // docs/runbooks/frontend-error-tracking.md.
 const posthogSourcemapApiKey = config.getSecret('posthogSourcemapApiKey')
+// PostHog personal API key the weekly `analytics-drift` workflow of the
+// specification repository reads production events with (OpenSpec change
+// `prepare-fan-web-for-public-launch`): the "Query Read" scope only, limited to
+// project 190464. Exposed as the repo-level Actions secret
+// POSTHOG_PERSONAL_API_KEY there, in the prod stack only, like the keys above.
+// Sourced via `pulumi env set liverty-music/prod
+// pulumiConfig.posthogQueryApiKey --file - --secret --string`. When unset, the
+// secret is not created and the workflow fails, naming it.
+const posthogQueryApiKey = config.getSecret('posthogQueryApiKey')
 // PostHog personal API key this program manages the prod PostHog project's
 // error-tracking alerts, settings, insights and BigQuery exports with
 // (`hog_function:write`, `project:write`, `insight:write`,
@@ -569,8 +579,30 @@ new GitHubRepositoryComponent({
 	environment: env,
 	variables: sharedVariables,
 	requiredStatusCheckContexts: ['CI Success'],
-	repositorySecrets: ciReaderSecrets,
+	repositorySecrets:
+		env === 'prod'
+			? {
+					...(ciReaderSecrets ?? {}),
+					// `analytics-drift.yml` (see `posthogQueryApiKey` above).
+					...(posthogQueryApiKey
+						? { POSTHOG_PERSONAL_API_KEY: posthogQueryApiKey }
+						: {}),
+				}
+			: undefined,
 })
+
+// Inbound mail for support@liverty-music.app. The zone is shared by every
+// environment, so only prod manages it. The forwarding destination is a
+// person's mailbox and lives in ESC only: `pulumi env set liverty-music/prod
+// pulumiConfig.supportEmailForwardTo --file - --secret --string`. See
+// docs/runbooks/support-email.md.
+if (env === 'prod') {
+	new SupportEmailRouting('support-email', {
+		cloudflareConfig,
+		domain: 'liverty-music.app',
+		forwardTo: config.requireSecret('supportEmailForwardTo'),
+	})
+}
 
 // Cloud Provisioning Repository
 new GitHubRepositoryComponent({
