@@ -27,20 +27,6 @@ export interface StripeResourcesArgs {
 }
 
 /**
- * The objects created before this program used the official provider, adopted
- * by id. Remove the `import` options once the stack holds them.
- */
-const existingObjects = {
-	domain: 'pmd_1UOxYGLhlskSSXfLT1p0YXM8',
-	product: 'prod_VlaqpykboRPG0q',
-	billingPortal: 'bpc_1Uk3f0LhlskSSXfLNhdgzqL2',
-	prices: {
-		HALL: 'price_1Uk3f0LhlskSSXfLOAaDo7dn',
-		ARENA: 'price_1Uk3f0LhlskSSXfLtqgRiLjp',
-	},
-} as const
-
-/**
  * Everything this program keeps in the Stripe account, through the official
  * provider (`stripe/stripe`, bridged). Account settings the API cannot write
  * (retries, customer emails) are set in the Dashboard:
@@ -128,18 +114,17 @@ export class StripeResources extends pulumi.ComponentResource {
 			{ apiKey: secretKey },
 			{ parent: this },
 		)
-		const adopted = (id: string) => ({
+		const managed = {
 			...retained(secretKey),
 			provider: account,
-			import: id,
-		})
+		}
 
 		// Without it the Payment Element hides Apple Pay and Google Pay, with
 		// no error. Each Stripe account needs its own registration.
 		const domain = new stripe.PaymentMethodDomain(
 			'stripe-payment-method-domain-fan-web',
 			{ domainName: 'liverty-music.app', enabled: true },
-			adopted(existingObjects.domain),
+			managed,
 		)
 		this.applePayStatus = domain.applePay.apply((wallet) => wallet.status)
 		this.googlePayStatus = domain.googlePay.apply((wallet) => wallet.status)
@@ -174,7 +159,7 @@ export class StripeResources extends pulumi.ComponentResource {
 		const product = new stripe.Product(
 			'stripe-follow-plan-product',
 			{ name: followPlanProductName },
-			adopted(existingObjects.product),
+			managed,
 		)
 		this.followPlanPriceIds = Object.fromEntries(
 			followPlanPaidTiers.map(
@@ -191,7 +176,7 @@ export class StripeResources extends pulumi.ComponentResource {
 							nickname: tier,
 							metadata: { follow_plan_tier: backendTier },
 						},
-						adopted(existingObjects.prices[tier]),
+						managed,
 					).id,
 				],
 			),
@@ -212,7 +197,7 @@ export class StripeResources extends pulumi.ComponentResource {
 						subscriptionCancel: { enabled: false },
 					},
 				},
-				adopted(existingObjects.billingPortal),
+				managed,
 			).id
 
 		this.registerOutputs({})

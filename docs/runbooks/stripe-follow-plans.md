@@ -54,7 +54,7 @@ Verify by reading the same pages again, and record the date below.
 ## When dev runs again
 
 1. Put a secret key (`sk_test_…`) of the `dev` sandbox into ESC `liverty-music/dev` `pulumiConfig.stripeSecretKey`, and set `liverty-music:stripeDefaultPaymentMethodConfigurationId` in `Pulumi.dev.yaml` to that sandbox's default payment method configuration.
-2. In `src/stripe/resources.ts`, let dev past the `env !== 'prod'` condition, with dev's own domain and without the `import` ids, which are prod's objects. Run `pulumi up -s dev` and copy the three ids into `k8s/namespaces/backend/overlays/dev/fan-api/configmap.env`.
+2. In `src/stripe/resources.ts`, let dev past the `env !== 'prod'` condition, with dev's own domain. Run `pulumi up -s dev` and copy the three ids into `k8s/namespaces/backend/overlays/dev/fan-api/configmap.env`.
 3. Make the retry and cancellation settings above in the `dev` sandbox.
 
 Until then the dev backend has no follow plan ids and refuses to start; dev is stopped (`workloadEnabled: false`).
