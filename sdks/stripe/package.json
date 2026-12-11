@@ -1,0 +1,26 @@
+{
+    "name": "@pulumi/stripe",
+    "version": "0.4.0",
+    "description": "A Pulumi provider dynamically bridged from stripe.",
+    "repository": "https://github.com/stripe/terraform-provider-stripe",
+    "main": "bin/index.js",
+    "scripts": {
+        "build": "tsc",
+        "postinstall": "node ./scripts/postinstall.js"
+    },
+    "dependencies": {
+        "@pulumi/pulumi": "^3.238.0",
+        "@types/node": "^20",
+        "typescript": "^4.7.0"
+    },
+    "pulumi": {
+        "resource": true,
+        "name": "terraform-provider",
+        "version": "1.5.0",
+        "parameterization": {
+            "name": "stripe",
+            "version": "0.4.0",
+            "value": "eyJyZW1vdGUiOnsidXJsIjoicmVnaXN0cnkub3BlbnRvZnUub3JnL3N0cmlwZS9zdHJpcGUiLCJ2ZXJzaW9uIjoiMC40LjAifX0="
+        }
+    }
+}

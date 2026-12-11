@@ -16,3 +16,8 @@ config:
   # backups remains available. See the `database` capability spec for
   # the staged rollout policy.
   liverty-music:postgresAvailabilityType: ZONAL
+  # The default payment method configuration of the Stripe account prod uses.
+  # Stripe creates it with the account, so the program adopts it by id; switching
+  # accounts means setting the new account's id here
+  # (docs/runbooks/stripe-livemode-cutover.md).
+  liverty-music:stripeDefaultPaymentMethodConfigurationId: pmc_1UAmcVLhlskSSXfLkkiIvayM
