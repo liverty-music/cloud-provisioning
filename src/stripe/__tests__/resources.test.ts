@@ -115,24 +115,13 @@ describe('StripeResources in prod', () => {
 		expect(opts?.import).toBe(defaultConfigurationId)
 	})
 
-	it('adopts the objects that already exist instead of creating them', () => {
-		expect(prod.get('stripe-follow-plan-product')?.import).toBe(
-			'prod_VlaqpykboRPG0q',
-		)
-		expect(prod.get('stripe-follow-plan-hall-price')?.import).toBe(
-			'price_1Uk3f0LhlskSSXfLOAaDo7dn',
-		)
-		expect(prod.get('stripe-follow-plan-arena-price')?.import).toBe(
-			'price_1Uk3f0LhlskSSXfLtqgRiLjp',
-		)
-		expect(prod.get('stripe-follow-plan-billing-portal')?.import).toBe(
-			'bpc_1Uk3f0LhlskSSXfLNhdgzqL2',
-		)
-		expect(prod.get('stripe-payment-method-domain-fan-web')?.import).toBe(
-			'pmd_1UOxYGLhlskSSXfLT1p0YXM8',
-		)
-		// Its signing secret is shown only at creation, so it is made anew.
-		expect(prod.get('stripe-webhook-endpoint')?.import).toBeUndefined()
+	it('imports nothing but the default payment method configuration', () => {
+		// An id left in `import` would be looked up in the new account after a
+		// change of mode, and every apply from then on would fail.
+		for (const name of everyName) {
+			if (name === 'stripe-wallet-payment-methods') continue
+			expect(prod.get(name)?.import, name).toBeUndefined()
+		}
 	})
 
 	it('subscribes the endpoint to the events the backend acts on', () => {
