@@ -44,7 +44,7 @@ namespace: frontend
 #   on the Deployment so Pods carry it for Prometheus / OTel scraping.
 labels:
   - pairs:
-      app.kubernetes.io/version: "1.191.5"
+      app.kubernetes.io/version: "1.192.1"
     includeSelectors: false
     includeTemplates: true
 patches:
@@ -187,7 +187,7 @@ images:
   # release (routed to fan-web in bump-prod-pin.yml).
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/frontend/fan-web
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/frontend/fan-web
-    newTag: v1.191.5 # commit 9d071f51531fa87f0528fc921f01e093100e829c
+    newTag: v1.192.1 # commit 3342b6212ee0bfb965f027b7d8c9d3cd9ff32505
   # fan-web-candidate: the image of the candidate lane (fan-web-candidate.yaml),
   # pinned apart from fan-web (OpenSpec change add-prod-preview-release, D1). A
   # release bumps both pins; a GitHub pre-release bumps only this one.
@@ -202,7 +202,7 @@ images:
   # (the fan-out that `batch-frontend-prod-pin-dispatch` later collapsed).
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/frontend/admin-console-web
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/frontend/admin-console-web
-    newTag: v1.191.5 # commit 9d071f51531fa87f0528fc921f01e093100e829c
+    newTag: v1.192.1 # commit 3342b6212ee0bfb965f027b7d8c9d3cd9ff32505
   # organizer-console-web (unify-workload-naming): successor to organizer-app. Now
   # ACTIVE — the organizer-console-web-app Deployment references it.
   # Pinned at v1.53.0 (the release that first published organizer-console-web to
@@ -210,9 +210,9 @@ images:
   # pin-bump, which pins all three bundles atomically (routed in bump-prod-pin.yml).
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/frontend/organizer-console-web
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/frontend/organizer-console-web
-    newTag: v1.191.5 # commit 9d071f51531fa87f0528fc921f01e093100e829c
+    newTag: v1.192.1 # commit 3342b6212ee0bfb965f027b7d8c9d3cd9ff32505
   # reception-web (isolate-venue-reception): the reception app's own image,
   # published by the same frontend release and pinned by the same pin-bump.
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/frontend/reception-web
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/frontend/reception-web
-    newTag: v1.191.5 # commit 9d071f51531fa87f0528fc921f01e093100e829c
+    newTag: v1.192.1 # commit 3342b6212ee0bfb965f027b7d8c9d3cd9ff32505
