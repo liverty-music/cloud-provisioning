@@ -193,7 +193,7 @@ images:
   # release bumps both pins; a GitHub pre-release bumps only this one.
   - name: fan-web-candidate
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/frontend/fan-web
-    newTag: v1.193.1 # commit 23c4fbadcd1e5dd7dbbfe5c20abd83217fad4851
+    newTag: v1.194.0 # commit eb043456dafa57082b69f3dd84fff4bb13d5c70b
   # admin-console-web (unify-workload-naming): the admin console bundle, successor
   # to admin-app. Now ACTIVE — the admin-console-web-app Deployment (create-new)
   # references it. Pinned at v1.52.0 (the release that first published
