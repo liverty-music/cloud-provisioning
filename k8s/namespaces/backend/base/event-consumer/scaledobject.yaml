@@ -179,6 +179,14 @@ spec:
       consumer: "track-ticket-journey"
       lagThreshold: "1"
       activationLagThreshold: "0"
+  - type: nats-jetstream
+    metadata:
+      natsServerMonitoringEndpoint: "nats.nats.svc.cluster.local:8222"
+      account: "$G"
+      stream: "TICKET_JOURNEY"
+      consumer: "discover-ticket-sales-on-tracking"
+      lagThreshold: "1"
+      activationLagThreshold: "0"
   # ORGANIZER stream
   - type: nats-jetstream
     metadata:
