@@ -41,6 +41,7 @@ resources:
 - consumer-track-push-subscription-subscribed.yaml
 - consumer-track-push-subscription-unsubscribed.yaml
 - consumer-track-ticket-journey.yaml
+- consumer-discover-ticket-sales-on-tracking.yaml
 - consumer-track-organizer-activated.yaml
 - consumer-track-artist-represented.yaml
 - consumer-notify-ticket-sale-discovered.yaml
