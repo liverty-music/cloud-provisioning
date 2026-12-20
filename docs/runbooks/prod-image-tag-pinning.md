@@ -165,7 +165,7 @@ kubectl --context=$CTX -n frontend rollout status deploy/fan-web-candidate
 curl -fsS -X POST -H 'content-type: application/json' -H 'connect-protocol-version: 1' \
   -d '{"limit":1}' https://api.preview.liverty-music.app/liverty_music.rpc.artist.v1.ArtistService/ListTop
 # The frontend smoke spec against the candidate web app (run in liverty-music/frontend):
-#   SMOKE_BASE_URL=https://preview.liverty-music.app npx playwright test --project=smoke
+#   SMOKE_BASE_URL=https://preview.liverty-music.app bun run test:smoke
 ```
 
 The candidate uses the production database and the production sign-in, so whatever the owner does on the preview hostname is real. Sign in with the owner's own account. The candidate API holds only two database connections (the shared database allows 40 and about half are in use at a time; see the budget table in `src/gcp/components/postgres.ts`) and takes no Stripe webhook or Zitadel action call (its `app` label differs from `fan-api`).
