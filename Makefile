@@ -9,7 +9,7 @@ lint-ts:
 	npx tsc --noEmit
 	npx tsc --noEmit -p scripts
 
-## lint-k8s: patched Login V2 image check + image digest check + render + kube-linter + spot nodeSelector check + CRD version/schema validation for K8s manifests
+## lint-k8s: patched Login V2 image check + image digest check + render + kube-linter + spot nodeSelector check + collector config check (needs Docker) + CRD version/schema validation for K8s manifests
 ## Renders all four overlay groups (11 namespaces × 2 envs + 1 cluster × 2 envs = 24 overlays).
 ## NOTE: explicit listing of the four globs rather than `{dev,prod}` brace expansion.
 ## Make's default SHELL=/bin/sh is `dash` on Debian-family runners; dash does not
@@ -47,6 +47,7 @@ lint-k8s:
 	done
 	kube-linter lint /tmp/rendered --config .kube-linter.yaml
 	node scripts/check-spot-nodeselector.ts /tmp/rendered
+	node scripts/check-otel-collector-config.ts /tmp/rendered
 	rm -rf /tmp/crd-schemas
 	node scripts/check-crd-versions.ts /tmp/rendered /tmp/crd-schemas
 	mkdir -p $(KUBECONFORM_CACHE)
