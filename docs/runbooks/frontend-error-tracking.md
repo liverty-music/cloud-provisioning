@@ -28,9 +28,11 @@ A **personal API key** of the owner's PostHog account:
 
 - **Project:** `190464` only (not "all projects").
 - **Scopes:** the **Source map upload** preset of the key dialog:
-  `error_tracking:write` and `organization:read`. posthog-cli's README lists
-  only `error_tracking:write` for `sourcemap`, but PostHog's upload guides and
-  the preset both include `organization:read`; follow the preset.
+  `error_tracking:write` and `organization:read`. The README of posthog-cli
+  (retired in favour of `hog`; the upload now runs through `hog` inside
+  `@posthog/rollup-plugin`) lists only `error_tracking:write` for `sourcemap`,
+  but PostHog's upload guides and the preset both include `organization:read`;
+  follow the preset.
 - **Label:** `frontend-sourcemap-upload-<YYYYMMDD>`.
 
 With those scopes the key cannot read events or change settings; a leak lets an

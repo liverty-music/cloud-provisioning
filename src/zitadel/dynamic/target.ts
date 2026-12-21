@@ -3,9 +3,7 @@ import { type JwtProfile, zitadelApiCall } from './api-client.js'
 
 export type TargetType = 'REST_CALL' | 'REST_WEBHOOK' | 'REST_ASYNC'
 export type PayloadType =
-	| 'PAYLOAD_TYPE_JSON'
-	| 'PAYLOAD_TYPE_JWT'
-	| 'PAYLOAD_TYPE_JWE'
+	'PAYLOAD_TYPE_JSON' | 'PAYLOAD_TYPE_JWT' | 'PAYLOAD_TYPE_JWE'
 
 export interface ZitadelTargetArgs {
 	/** Zitadel domain, e.g. `auth.dev.liverty-music.app`. */
