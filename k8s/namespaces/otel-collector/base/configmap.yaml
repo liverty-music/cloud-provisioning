@@ -36,13 +36,15 @@ data:
       # To re-enable a metric (e.g., adding rpc.server.duration for a future
       # latency SLO), narrow the regexp accordingly. To re-enable all OTLP
       # metrics, remove `filter/drop_workload_noise` from the pipeline below.
+      #
+      # The conditions are OTTL: the legacy `metrics.exclude` match
+      # configuration was removed in collector-contrib v0.167.0 (the collector
+      # then fails to start with "'metrics' has invalid keys: exclude"). A
+      # metric matching any condition is dropped.
       filter/drop_workload_noise:
-        metrics:
-          exclude:
-            match_type: regexp
-            metric_names:
-              - ^rpc\.server\..*$
-              - ^http\.client\..*$
+        metric_conditions:
+          - IsMatch(metric.name, "^rpc\\.server\\..*$")
+          - IsMatch(metric.name, "^http\\.client\\..*$")
 
     exporters:
       googlecloud: {}
