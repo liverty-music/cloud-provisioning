@@ -234,8 +234,7 @@ if (env === 'prod') {
 // (populated once by the in-cluster `bootstrap-uploader` sidecar on
 // first-instance Zitadel boot) inside the class. Its credentials (e.g.
 // `zitadelMachineKey`) flow through `Gcp` for all envs to create the
-// corresponding GSM Secrets in the standard
-// `KubernetesComponent.secrets` / `esoOnlySecrets` paths.
+// corresponding GSM Secrets in `KubernetesComponent.secrets`.
 // Skipped when `workloadEnabled=false`: the Zitadel orchestrator talks
 // to the in-cluster Zitadel API which is unreachable while the cluster
 // is destroyed (dev shutdown mode).

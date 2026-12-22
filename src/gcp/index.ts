@@ -113,17 +113,16 @@ export interface GcpArgs {
 	 *  instance consumes. */
 	zitadelEnabled?: boolean
 	/** JWT profile JSON for the organizer-provisioner machine user. Stored in
-	 *  Secret Manager (`zitadel-machine-key-for-organizer-provisioner`) with
-	 *  ESO-only access and mounted only on the identity service. */
+	 *  Secret Manager (`zitadel-machine-key-for-organizer-provisioner`) and
+	 *  mounted only on the identity service. */
 	zitadelOrganizerProvisionerKey?: pulumi.Output<string>
 	/** JWT profile JSON for the fan-passkey-recovery machine user (ORG_OWNER on
 	 *  the product org). Stored in Secret Manager
-	 *  (`zitadel-machine-key-for-fan-passkey-recovery`) with ESO-only access and
-	 *  mounted only on the identity service. */
+	 *  (`zitadel-machine-key-for-fan-passkey-recovery`) and mounted only on the identity service. */
 	zitadelFanPasskeyRecoveryKey?: pulumi.Output<string>
 	/** Introspection keys of the fan, admin console and organizer API servers
 	 *  (one ZITADEL API application key each). Stored in Secret Manager as
-	 *  `zitadel-introspection-key-for-<api>` with ESO-only access, each
+	 *  `zitadel-introspection-key-for-<api>`, each
 	 *  mounted only on its own API. */
 	zitadelIntrospectionKeys?: {
 		fanApi: pulumi.Output<string>
@@ -712,10 +711,7 @@ export class Gcp {
 								},
 							]
 						: []),
-				],
-				esoOnlySecrets: [
-					// The identity-provider keys. ESO-only: no workload Service
-					// Account may read them from Secret Manager. ESO syncs them into
+					// The identity-provider keys. ESO syncs them into
 					// `identity-secrets`, mounted only on the identity service. See
 					// OpenSpec change `identity-service`, design D5.
 					//   - backend-app (ORG_USER_MANAGER on the product org):

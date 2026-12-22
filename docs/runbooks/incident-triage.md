@@ -36,7 +36,7 @@ ArgoCD Notifications (argocd ns)
 | Triggers, templates, webhook service | `k8s/namespaces/argocd/base/values.yaml` (`notifications:`) |
 | Token generator + private-key ExternalSecret | `k8s/namespaces/argocd/base/github-access-token.yaml` |
 | `argocd-notifications-secret` (Google Chat URL + `github-token`) | `k8s/namespaces/argocd/base/external-secret.yaml` |
-| Secret Manager secret `argocd-cluster-bot-private-key` | `src/gcp/index.ts` (`esoOnlySecrets`) |
+| Secret Manager secret `argocd-cluster-bot-private-key` | `src/gcp/index.ts` (`secrets`) |
 | `incident-triage` SA, roles, WIF binding | `src/gcp/components/workload-identity.ts` |
 | `prod` environment variables | `src/index.ts` (cloud-provisioning repository) |
 | `incident` label | created by the `report` job (`gh label create --force`); not in Pulumi because label writes need Issues: write, which the Pulumi GitHub token lacks |

@@ -261,17 +261,10 @@ The Cloud SQL `postgres` admin user password must be generated locally and store
 
 ### Generate and Configure the Password
 
-```bash
-# 1. Generate a secure random password (32 chars, alphanumeric)
-PASSWORD=$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 32)
-
-# 2. Store in the dev ESC environment as a secret
-#    This writes to liverty-music/dev ESC env under pulumiConfig.gcp.postgresAdminPassword
-esc env set liverty-music/dev pulumiConfig.gcp.postgresAdminPassword "$PASSWORD" --secret
-
-# 3. Verify it was stored
-esc env get liverty-music/dev pulumiConfig.gcp.postgresAdminPassword
-```
+Follow "Procedure" in section 4 of
+[`docs/runbooks/setup-prod-credentials.md`](docs/runbooks/setup-prod-credentials.md),
+with the environment you set up. It pipes the password into ESC, so the value never
+appears on a command line.
 
 ### What Happens on `pulumi up`
 
@@ -282,7 +275,8 @@ esc env get liverty-music/dev pulumiConfig.gcp.postgresAdminPassword
 
 ### Rotation
 
-To rotate the password, re-run the steps above with a new value and run `pulumi up`. The Cloud SQL user password and Secret Manager version will be updated automatically. The ESO sync interval will propagate the new secret to K8s.
+Follow "Rotation" in section 4 of
+[`docs/runbooks/setup-prod-credentials.md`](docs/runbooks/setup-prod-credentials.md).
 
 ## Claude Code Review (GitHub Actions)
 

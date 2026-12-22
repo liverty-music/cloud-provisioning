@@ -4,7 +4,7 @@
 # The `liverty-music-cluster-bot` GitHub App holds only Actions: write and is
 # installed on `cloud-provisioning` only, so the minted token can dispatch the
 # `incident-triage.yml` workflow but cannot push code. The private key comes
-# from Secret Manager (Pulumi `esoOnlySecrets`); the generator turns it into a
+# from Secret Manager (Pulumi `secrets`); the generator turns it into a
 # 1-hour installation token that `argocd-notifications-secret` pulls in every
 # 30m (external-secret.yaml). See docs/runbooks/incident-triage.md.
 apiVersion: external-secrets.io/v1
