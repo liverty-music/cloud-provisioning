@@ -92,15 +92,15 @@ In one cloud-provisioning pull request, set `STRIPE_MODE` to `live` (both patche
 
 ### The three keys
 
-All three are restricted keys, which can do only what their permissions allow ([Stripe](https://docs.stripe.com/keys/restricted-api-keys)). Never create or store an `sk_live_` key. In each key, leave every permission not listed here at **None**. The name in parentheses is the one Stripe's [permissions reference](https://docs.stripe.com/keys/permissions-reference) uses.
+All three are restricted keys, which can do only what their permissions allow ([Stripe](https://docs.stripe.com/keys/restricted-api-keys)). Never create or store an `sk_live_` key. Set the permissions in the column **In your account**, and leave every permission not listed here, and the whole column **In connected accounts**, at **None**. The name in parentheses is the one Stripe's [permissions reference](https://docs.stripe.com/keys/permissions-reference) uses.
 
 | ESC `pulumiConfig.` | Used by | Permissions |
 |---|---|---|
-| `stripeSecretKey` | every backend workload | **Write**: Customers (`customer_write`), Subscriptions, which includes subscription schedules (`subscription_write`), Customer portal (`customer_portal_write`). **Read**: Prices (`plan_read`), Invoices (`invoice_read`) |
+| `stripeSecretKey` | every backend workload | **Write**: Customers (`customer_write`), Subscriptions, which includes subscription schedules (`subscription_write`), Customer portal (`customer_portal_write`). **Read**: Prices (`plan_read`), Invoices (`invoice_read`), PaymentIntents (`payment_intent_read`) |
 | `stripeResourcesKey` | Pulumi | **Write**: Products (`product_write`), Prices (`plan_write`), Payment method domains (`payment_method_domain_write`), Payment method configurations (`payment_method_configurations_write`), Customer portal (`customer_portal_write`) |
 | `stripeWebhookAdminKey` | Pulumi | **Write**: Webhook Endpoints (`webhook_write`) |
 
-The backend's key must be able to charge for a plan and nothing else: no permission on Charges (which covers refunds), no **Write** on PaymentIntents, Transfers or Payouts, and no Connect permission. The list is the one of `design.md` (decision 3) of the change, which the sandbox test with `stripeTestFollowPlanKey` confirms; that test may show that PaymentIntents **Read** is needed too. Give the live key exactly the permissions of that `ci` key. If the key has a permission this table lacks, correct the table first.
+The backend's key must be able to charge for a plan and nothing else: no permission on Charges (which covers refunds), no **Write** on PaymentIntents, Transfers or Payouts, and no Connect permission. The list is the one of `design.md` (decision 3) of the change, which the sandbox test with `stripeTestFollowPlanKey` confirms. Give the live key exactly the permissions of that `ci` key. If the key has a permission this table lacks, correct the table first.
 
 ### Create the keys and their access policies
 
