@@ -357,7 +357,16 @@ export class PostgresComponent extends pulumi.ComponentResource {
 					],
 				},
 			},
-			{ dependsOn: enabledApis, parent: this },
+			{
+				dependsOn: enabledApis,
+				parent: this,
+				// A stopped instance rejects this change (see diskAutoresizeLimit
+				// above). Ignoring it keeps the stored window until a restart,
+				// whose update applies the new one.
+				ignoreChanges: workloadEnabled
+					? []
+					: ['settings.maintenanceWindow'],
+			},
 		)
 
 		// 4 + 5. PSC consumer endpoint and DNS A-record — gated on
