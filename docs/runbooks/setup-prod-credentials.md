@@ -472,15 +472,14 @@ superuser longer than needed for verification.
 
 ### Rotation
 
+These steps are for production. Dev is stopped, so its password is not rotated.
+
 The database user and the two Kubernetes Secrets that hold the password change
 one after the other. Only Atlas migrations and the Zitadel database setup Job
 use it, so do not merge a backend migration until step 3 is done.
 
 1. Store a new password in ESC with the command under "Procedure".
-2. Apply it. In prod the owner runs `pulumi up`. In dev run `pulumi up -s dev`
-   after the owner approved its preview: a change in ESC alone starts no
-   deployment. While dev is stopped it has no cluster, so its steps end here.
-   The `pulumi up` sets the password on the database user and adds a version to the Secret
+2. The owner runs the production `pulumi up`. It sets the password on the database user and adds a version to the Secret
    Manager secret. Do not change it with `ALTER USER` or `gcloud sql users set-password`: the value would be in
    the database log or in the command line, and Pulumi would not know it.
 3. External Secrets reads Secret Manager once an hour. Make it read now:
