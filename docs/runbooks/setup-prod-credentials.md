@@ -433,12 +433,14 @@ env's `postgresAdminPassword` setup.
 
 Generate a password of 32 letters and digits and store it in ESC. It goes from
 one command to the next through a pipe, so it appears neither on the screen nor
-in the shell history, a process list or a log:
+in the shell history, a process list or a log. Set `ENV` to the environment you
+mean, `prod` or `dev`; without it the command stops, so it cannot replace the
+password of the other one:
 
 ```bash
 LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 \
-  | pulumi env set liverty-music/prod pulumiConfig.gcp.postgresAdminPassword \
-      --file - --secret --string
+  | pulumi env set "liverty-music/${ENV:?set it to prod or dev}" \
+      pulumiConfig.gcp.postgresAdminPassword --file - --secret --string
 ```
 
 ESC is where the password is kept. If you also want it in a vault, print it with
