@@ -433,18 +433,20 @@ env's `postgresAdminPassword` setup.
 
 Generate a password of 32 letters and digits and store it in ESC. It goes from
 one command to the next through a pipe, so it appears neither on the screen nor
-in the shell history, a process list or a log. Set `ENV` to the environment you
-mean, `prod` or `dev`; without it the command stops, so it cannot replace the
-password of the other one:
+in the shell history, a process list or a log.
+
+In every command of this section, replace `<env>` with `prod` or `dev`. As
+written they name no environment and fail, so a copied command cannot change or
+show the password of the wrong one.
 
 ```bash
 LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 \
-  | pulumi env set "liverty-music/${ENV:?set it to prod or dev}" \
+  | pulumi env set "liverty-music/<env>" \
       pulumiConfig.gcp.postgresAdminPassword --file - --secret --string
 ```
 
 ESC is where the password is kept. If you also want it in a vault, print it with
-`pulumi env get liverty-music/prod pulumiConfig.gcp.postgresAdminPassword --value string --show-secrets`
+`pulumi env get "liverty-music/<env>" pulumiConfig.gcp.postgresAdminPassword --value string --show-secrets`
 in a terminal nobody else sees. Losing it does no lasting harm: follow
 [Rotation](#rotation) to set a new one.
 
@@ -455,7 +457,7 @@ read it.
 ### Verification
 
 ```bash
-pulumi env get liverty-music/prod pulumiConfig.gcp.postgresAdminPassword
+pulumi env get "liverty-music/<env>" pulumiConfig.gcp.postgresAdminPassword
 # expected: [secret]
 ```
 
@@ -475,9 +477,9 @@ one after the other. Only Atlas migrations and the Zitadel database setup Job
 use it, so do not merge a backend migration until step 3 is done.
 
 1. Store a new password in ESC with the command under "Procedure".
-2. The owner runs the production `pulumi up`. It sets the password on the
-   database user and adds a version to the Secret Manager secret. Do not change
-   it with `ALTER USER` or `gcloud sql users set-password`: the value would be in
+2. Apply it: in prod the owner runs `pulumi up`; in dev a merge to `main` runs
+   it. It sets the password on the database user and adds a version to the Secret
+   Manager secret. Do not change it with `ALTER USER` or `gcloud sql users set-password`: the value would be in
    the database log or in the command line, and Pulumi would not know it.
 3. External Secrets reads Secret Manager once an hour. Make it read now:
 

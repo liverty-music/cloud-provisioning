@@ -263,8 +263,8 @@ The Cloud SQL `postgres` admin user password must be generated locally and store
 
 Follow "Procedure" in section 4 of
 [`docs/runbooks/setup-prod-credentials.md`](docs/runbooks/setup-prod-credentials.md),
-with `ENV` set to the environment you set up (`dev` here). It pipes the password into ESC, so the value never
-appears on a command line.
+with `dev` as `<env>`. It pipes the password into ESC, so the value never appears on a
+command line.
 
 ### What Happens on `pulumi up`
 
