@@ -43,7 +43,7 @@ The next `pulumi up` then turns the feature off again. The owner runs both (prod
 
 | ESC `liverty-music/prod` `pulumiConfig.` | Used by | May write |
 |---|---|---|
-| `stripeSecretKey` | every backend workload | Customers, Subscriptions, Customer portal (and read Prices and Invoices) |
+| `stripeSecretKey` | every backend workload | Customers, Subscriptions, Customer portal (and read Prices, Invoices and PaymentIntents) |
 | `stripeResourcesKey` | this program, for every object above and the wallet settings; prod only, and `pulumi` fails without it | Products, Prices, Payment method domains, Payment method configurations, Customer portal |
 | `stripeWebhookAdminKey` | this program, for the webhook endpoint | Webhook endpoints |
 | `stripeTestFollowPlanKey` | the backend's sandbox E2E, through the Actions secret `STRIPE_TEST_FOLLOW_PLAN_KEY` this program publishes; a key of the `ci` sandbox | the same as `stripeSecretKey` |
