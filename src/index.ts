@@ -15,6 +15,7 @@ import { ErrorTracking } from './posthog/components/error-tracking.js'
 import { ProductAnalytics } from './posthog/components/product-analytics.js'
 import { WarehouseExport } from './posthog/components/warehouse-export.js'
 import { DeploymentSettingsComponent } from './pulumi-cloud/index.js'
+import { checkStripeKey } from './stripe/keys.js'
 import { StripeResources } from './stripe/resources.js'
 import { SecretsComponent, Zitadel } from './zitadel/index.js'
 
@@ -53,7 +54,10 @@ const pocketSignToken = config.getSecret('pocketSignToken')
 // Apply returns Unavailable (local-dev convention). Consumed as STRIPE_SECRET_KEY
 // by the fan-api deployment via the ESO ExternalSecret (added in a follow-up PR,
 // AFTER this GSM secret exists — ESO fails the whole bundle on a missing key).
-const stripeSecretKey = config.getSecret('stripeSecretKey')
+const stripeSecretKey = checkStripeKey(
+	'stripeSecretKey',
+	config.getSecret('stripeSecretKey'),
+)
 // Restricted Stripe key this program manages the Stripe account's Products,
 // Prices, payment method settings and billing portal with
 // (src/stripe/resources.ts). Separate from `stripeSecretKey`, the backend's,
@@ -61,7 +65,10 @@ const stripeSecretKey = config.getSecret('stripeSecretKey')
 // decision 3). Required in the prod stack. Sourced via `pulumi env set
 // liverty-music/prod pulumiConfig.stripeResourcesKey --file - --secret
 // --string`. Permissions: docs/runbooks/stripe-livemode-cutover.md.
-const stripeResourcesKey = config.getSecret('stripeResourcesKey')
+const stripeResourcesKey = checkStripeKey(
+	'stripeResourcesKey',
+	config.getSecret('stripeResourcesKey'),
+)
 // Stripe sandbox (test-mode) secret key for the backend's opt-in sandbox E2E
 // (`make test-stripe-e2e`) when run in CI. Distinct from `stripeSecretKey` (the
 // fan-api runtime key): this is the dedicated `ci` sandbox's `sk_test_…`, exposed
@@ -70,7 +77,10 @@ const stripeResourcesKey = config.getSecret('stripeResourcesKey')
 // Sourced via `esc env set liverty-music/prod pulumiConfig.stripeTestSecretKey
 // "sk_test_…" --secret`. When unset, the secret is simply not created and the
 // E2E job stays skipped.
-const stripeTestSecretKey = config.getSecret('stripeTestSecretKey')
+const stripeTestSecretKey = checkStripeKey(
+	'stripeTestSecretKey',
+	config.getSecret('stripeTestSecretKey'),
+)
 // Restricted key of the same `ci` sandbox with exactly the permissions of the
 // backend's production key, so the sandbox E2E fails when a Stripe request
 // needs a permission that key lacks. Exposed as the backend repository's
@@ -78,7 +88,10 @@ const stripeTestSecretKey = config.getSecret('stripeTestSecretKey')
 // STRIPE_TEST_SECRET_KEY. Sourced via `pulumi env set liverty-music/prod
 // pulumiConfig.stripeTestFollowPlanKey --file - --secret --string`. When unset,
 // the secret is not created.
-const stripeTestFollowPlanKey = config.getSecret('stripeTestFollowPlanKey')
+const stripeTestFollowPlanKey = checkStripeKey(
+	'stripeTestFollowPlanKey',
+	config.getSecret('stripeTestFollowPlanKey'),
+)
 // PostHog personal API key the frontend's image build uses to upload source
 // maps to Error Tracking (OpenSpec `capture-client-errors`, design D7), scoped
 // to the prod project (190464) with the "Source map upload" preset
@@ -128,7 +141,10 @@ const posthogOrganizationApiKey = config.getSecret('posthogOrganizationApiKey')
 // `pannpers.dev sandbox` preprod account, not a livemode one. When unset, no
 // endpoint is registered and the backend handler fails closed (503).
 // Switching to live keys: docs/runbooks/stripe-livemode-cutover.md.
-const stripeWebhookAdminKey = config.getSecret('stripeWebhookAdminKey')
+const stripeWebhookAdminKey = checkStripeKey(
+	'stripeWebhookAdminKey',
+	config.getSecret('stripeWebhookAdminKey'),
+)
 const bufConfig = config.requireObject('buf') as BufConfig
 const cloudflareConfig = config.getObject('cloudflare') as CloudflareConfig
 const postmarkConfig = config.requireObject(

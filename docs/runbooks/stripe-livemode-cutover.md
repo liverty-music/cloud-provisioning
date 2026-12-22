@@ -82,7 +82,11 @@ UNION ALL SELECT 'settlement_splits', count(*) FROM settlement_splits
 UNION ALL SELECT 'disputes', count(*) FROM disputes;
 ```
 
-Every row must be 0. If one is not, stop and find out where the record came from. Check too that the admin console lists no Organizer: without one, nobody can open a ticket sale.
+Every row must be 0. If one is not, stop and find out where the record came from.
+
+Until the switch is finished, do not cancel the two test subscriptions in `pannpers.dev sandbox`. If the fan's plan is stored when the cancellation reaches the backend, the backend moves the fan to LIVE HOUSE and unfollows every artist above its limit of 30. The subscriptions renew on 2027-01-11, and the renewal stores both plans again. So if `follow_plans` is not 0 after that date, empty it with another data migration, like `20261222080000_delete_sandbox_payments.sql` in the backend, and then switch.
+
+Check too that the admin console lists no Organizer: without one, nobody can open a ticket sale.
 
 ## 3. Prepare the Kubernetes pull request, without merging it
 
@@ -233,8 +237,9 @@ Check the result:
 Finally:
 
 1. In `pannpers.dev sandbox`, delete the webhook endpoint for `https://api.liverty-music.app/stripe-webhook` under **Developers → Webhooks**. It was left in place, and its events would now fail the signature check and raise the alert.
-2. Rename that sandbox to `staging`.
-3. Record the live settings and the date in the table of [stripe-follow-plans.md](stripe-follow-plans.md#settings-by-account).
+2. After that, cancel the two test subscriptions in that sandbox **immediately**. With the endpoint gone, the backend does not hear of it, so no fan loses a follow.
+3. Rename that sandbox to `staging`.
+4. Record the live settings and the date in the table of [stripe-follow-plans.md](stripe-follow-plans.md#settings-by-account).
 
 ## Going back
 
