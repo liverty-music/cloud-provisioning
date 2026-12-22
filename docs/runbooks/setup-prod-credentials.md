@@ -448,7 +448,7 @@ LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 \
 ESC is where the password is kept. If you also want it in a vault, print it with
 `pulumi env get "liverty-music/<env>" pulumiConfig.gcp.postgresAdminPassword --value string --show-secrets`
 in a terminal nobody else sees. Losing it does no lasting harm: follow
-[Rotation](#rotation) to set a new one.
+"Rotation" below to set a new one.
 
 The `pulumi up` that follows sets the password on the Cloud SQL user `postgres`
 and stores it in Secret Manager, where only the External Secrets operator can
