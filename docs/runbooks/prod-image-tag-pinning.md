@@ -187,6 +187,8 @@ curl -fsS -X POST -H 'content-type: application/json' -H 'connect-protocol-versi
 
 The candidate uses the production database and the production sign-in, so whatever the owner does on the preview hostname is real. Sign in with the owner's own account. The candidate API holds only two database connections (the shared database allows 40 and about half are in use at a time; see the budget table in `src/gcp/components/postgres.ts`) and takes no Stripe webhook or Zitadel action call (its `app` label differs from `fan-api`).
 
+**A payment on the preview hostname charges real money once production is live** ([stripe-livemode-cutover.md](stripe-livemode-cutover.md)). The candidate lanes use production's Stripe keys, so buying HALL or ARENA on `preview.liverty-music.app` is a real purchase, and Stripe sends its webhooks to the stable API, not to the candidate. The preview therefore cannot rehearse a payment: cancel and refund in the Stripe Dashboard what you buy there.
+
 ### Promote or abort (the owner decides)
 
 Both are runs of `bump-prod-pin.yml` started by a person (`workflow_dispatch`; a bot is refused). Choose the component and `mode`; `tag` and `sha` are ignored because they are read from the pins.

@@ -12,16 +12,17 @@ import { stripeWebhookEvents } from './webhook-events.js'
 export interface StripeResourcesArgs {
 	env: Environment
 	/**
-	 * `stripeSecretKey`. Used in prod only: the dev stack's is a restricted key
-	 * that cannot write Products, Prices, domains or payment method settings.
+	 * `stripeResourcesKey`: this program's own restricted key for every object
+	 * but the webhook endpoint. Required in prod, unused in dev. It is not the
+	 * backend's `stripeSecretKey`, which may not write Products or Prices.
 	 */
-	secretKey?: pulumi.Input<string>
+	resourcesKey?: pulumi.Input<string>
 	/** `stripeWebhookAdminKey`: may write webhook endpoints and nothing else. */
 	webhookAdminKey?: pulumi.Input<string>
 	/**
 	 * The `pmc_…` id of the account's default payment method configuration.
-	 * Required where the secret key is used: Stripe creates that configuration
-	 * with the account, so it can only be adopted.
+	 * Required in prod: Stripe creates that configuration with the account, so it
+	 * can only be adopted.
 	 */
 	defaultPaymentMethodConfigurationId?: string
 }
@@ -59,7 +60,7 @@ export class StripeResources extends pulumi.ComponentResource {
 		opts?: pulumi.ComponentResourceOptions,
 	) {
 		super('liverty-music:stripe:Resources', name, {}, opts)
-		const { env, secretKey, webhookAdminKey } = args
+		const { env, resourcesKey, webhookAdminKey } = args
 
 		const retained = (key: pulumi.Input<string>) => ({
 			parent: this,
@@ -98,11 +99,16 @@ export class StripeResources extends pulumi.ComponentResource {
 			).secret
 		}
 
-		if (env !== 'prod' || !secretKey) {
+		if (env !== 'prod') {
 			this.registerOutputs({})
 			return
 		}
 
+		if (!resourcesKey) {
+			throw new Error(
+				'Set the stack config stripeResourcesKey (ESC liverty-music/prod pulumiConfig.stripeResourcesKey) to the restricted key this program manages the Stripe account with.',
+			)
+		}
 		const configurationId = args.defaultPaymentMethodConfigurationId
 		if (!configurationId) {
 			throw new Error(
@@ -111,11 +117,11 @@ export class StripeResources extends pulumi.ComponentResource {
 		}
 		const account = new stripe.Provider(
 			`${name}-account`,
-			{ apiKey: secretKey },
+			{ apiKey: resourcesKey },
 			{ parent: this },
 		)
 		const managed = {
-			...retained(secretKey),
+			...retained(resourcesKey),
 			provider: account,
 		}
 
