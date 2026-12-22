@@ -431,42 +431,33 @@ env's `postgresAdminPassword` setup.
 
 ### Procedure
 
-1. **Generate a strong random password** locally:
+Generate a password of 32 letters and digits and store it in ESC. It goes from
+one command to the next through a pipe, so it appears neither on the screen nor
+in the shell history, a process list or a log.
 
-   ```bash
-   openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 32
-   ```
+In every command of this section, replace `<env>` with `prod` or `dev`. As
+written they name no environment and fail, so a copied command cannot change or
+show the password of the wrong one.
 
-   The output is 32 characters of mixed-case alphanumeric. This
-   command does not require any external service.
+```bash
+LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 \
+  | pulumi env set "liverty-music/<env>" \
+      pulumiConfig.gcp.postgresAdminPassword --file - --secret --string
+```
 
-2. **Save the password in a vault** (1Password / Bitwarden /
-   hardware key). The Cloud SQL instance can be re-provisioned
-   if the password is lost — but at the cost of either an Atlas
-   migration restart or a manual `gcloud sql users set-password
-   postgres ...` against the live instance using IAM auth as a
-   superuser.
+ESC is where the password is kept. If you also want it in a vault, print it with
+`pulumi env get "liverty-music/<env>" pulumiConfig.gcp.postgresAdminPassword --value string --show-secrets`
+in a terminal nobody else sees. Losing it does no lasting harm: follow
+"Rotation" below to set a new one.
 
-3. **Register in ESC** without printing the password to the
-   terminal:
-
-   ```bash
-   PROD_DB_PW=$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 32)
-   # Show ONCE for vault storage
-   echo "Save this to your vault NOW (press Enter when done):"
-   echo "$PROD_DB_PW"
-   read
-   # Clear the screen so the password does not linger
-   clear
-   esc env set liverty-music/prod pulumiConfig.gcp.postgresAdminPassword \
-     "$PROD_DB_PW" --secret
-   unset PROD_DB_PW
-   ```
+The `pulumi up` that follows sets the password on the Cloud SQL user `postgres`
+and stores it in Secret Manager, where only the External Secrets operator can
+read it.
 
 ### Verification
 
 ```bash
-esc env get liverty-music/prod pulumiConfig.gcp.postgresAdminPassword
+pulumi env get "liverty-music/<env>" pulumiConfig.gcp.postgresAdminPassword
 # expected: [secret]
 ```
 
@@ -481,18 +472,34 @@ superuser longer than needed for verification.
 
 ### Rotation
 
-To rotate without breaking Atlas migrations:
+These steps are for production. Dev is stopped, so its password is not rotated.
 
-1. Generate a new password (§4 step 1).
-2. Update the Cloud SQL `postgres` user's password via IAM-
-   authed superuser session:
-   ```sql
-   ALTER USER postgres WITH PASSWORD '<new>';
+The database user and the two Kubernetes Secrets that hold the password change
+one after the other. Only Atlas migrations and the Zitadel database setup Job
+use it, so do not merge a backend migration until step 3 is done.
+
+1. Store a new password in ESC with the command under "Procedure".
+2. The owner runs the production `pulumi up`. It sets the password on the database user and adds a version to the Secret
+   Manager secret. Do not change it with `ALTER USER` or `gcloud sql users set-password`: the value would be in
+   the database log or in the command line, and Pulumi would not know it.
+3. External Secrets reads Secret Manager once an hour. Make it read now:
+
+   ```bash
+   kubectl annotate externalsecret atlas-db-credentials -n atlas-operator \
+     force-sync="$(date +%s)" --overwrite
+   kubectl annotate externalsecret postgres-admin-credentials -n zitadel \
+     force-sync="$(date +%s)" --overwrite
    ```
-3. Update the ESC value (§4 step 3).
-4. Re-run `pulumi up --stack prod` to refresh any downstream
-   ExternalSecret references (Atlas typically picks up the new
-   value via ESO sync on the next migration run).
+
+4. Check that both are synced after the `pulumi up` (`REFRESH TIME`), and log in
+   once as described under "Verification":
+
+   ```bash
+   kubectl get externalsecret -n atlas-operator atlas-db-credentials \
+     -o custom-columns='NAME:.metadata.name,STATUS:.status.conditions[0].reason,REFRESH TIME:.status.refreshTime'
+   kubectl get externalsecret -n zitadel postgres-admin-credentials \
+     -o custom-columns='NAME:.metadata.name,STATUS:.status.conditions[0].reason,REFRESH TIME:.status.refreshTime'
+   ```
 
 ---
 

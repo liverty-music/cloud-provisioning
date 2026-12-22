@@ -1,6 +1,7 @@
 import * as gcp from '@pulumi/gcp'
 import * as pulumi from '@pulumi/pulumi'
 import type { Environment } from '../../config.js'
+import { MAINTENANCE_WINDOW } from '../maintenance-window.js'
 import { ApiService } from '../services/api.js'
 
 export type PostgresAvailabilityType = 'ZONAL' | 'REGIONAL'
@@ -229,8 +230,8 @@ export class PostgresComponent extends pulumi.ComponentResource {
 		//   reception-api              1
 		//   series-image-consumer      1
 		//   always on                 21
-		//   CronJobs (UTC): sales-reminders (2) every 15 minutes; concert-discovery
-		//   (2) at 09:00; artist-image-sync (1) at 10:00; artist-hero-mirror (1) at
+		//   CronJobs (UTC): sales-reminders (2) every 15 minutes; official-page-check
+		//   (2) at 08:00; concert-discovery (2) at 09:00; artist-image-sync (1) at 10:00; artist-hero-mirror (1) at
 		//   10:30; sales-phase-discovery (1) at 12:00; official-site-refresh (1) and venue-coordinates-refresh (1)
 		//   together at 19:00; artist-refresh (1) at 20:00; musicbrainz-import (1) at
 		//   18:00, which runs about 65 minutes and so is still running when the
@@ -321,10 +322,7 @@ export class PostgresComponent extends pulumi.ComponentResource {
 						pointInTimeRecoveryEnabled: true,
 						transactionLogRetentionDays: 7,
 					},
-					maintenanceWindow: {
-						day: 7, // Sunday
-						hour: 4, // 04:00 JST
-					},
+					maintenanceWindow: MAINTENANCE_WINDOW,
 					ipConfiguration: {
 						ipv4Enabled: false, // Private only
 						sslMode: 'ENCRYPTED_ONLY',
