@@ -5,7 +5,8 @@ import { StripeResources } from '../resources.js'
 import { stripeWebhookEvents } from '../webhook-events.js'
 
 const inputs = new Map<string, Record<string, unknown>>()
-const options = new Map<string, pulumi.ResourceOptions>()
+/** The provider each resource was registered with, as `urn::id`. */
+const providers = new Map<string, string>()
 
 const defaultConfigurationId = 'pmc_default'
 
@@ -40,8 +41,14 @@ async function declare(
 	await new Promise<void>((resolve) => component.urn.apply(() => resolve()))
 	// Child registrations settle after the component's own URN.
 	await new Promise((resolve) => setTimeout(resolve, 100))
-	for (const [name, opts] of declared) options.set(name, opts)
 	return declared
+}
+
+/** The mock hands a secret input over wrapped in its serialization marker. */
+function plain(input: unknown): unknown {
+	return typeof input === 'object' && input !== null && 'value' in input
+		? input.value
+		: input
 }
 
 function value<T>(input: T | pulumi.Input<T>): Promise<T> {
@@ -68,6 +75,7 @@ describe('StripeResources in prod', () => {
 			{
 				newResource: (args) => {
 					inputs.set(args.name, args.inputs)
+					if (args.provider) providers.set(args.name, args.provider)
 					return {
 						id: `${args.name}-id`,
 						state: { ...args.inputs, ...stripeOutputs[args.type] },
@@ -81,7 +89,7 @@ describe('StripeResources in prod', () => {
 		)
 		prod = await declare('stripe', {
 			env: 'prod',
-			secretKey: pulumi.secret('sk_test_secret'),
+			resourcesKey: pulumi.secret('rk_test_resources'),
 			webhookAdminKey: pulumi.secret('rk_test_webhook'),
 			defaultPaymentMethodConfigurationId: defaultConfigurationId,
 		})
@@ -94,6 +102,21 @@ describe('StripeResources in prod', () => {
 	it('leaves every object at Stripe when its resource is removed or replaced', () => {
 		for (const name of everyName) {
 			expect(prod.get(name)?.retainOnDelete, name).toBe(true)
+		}
+	})
+
+	it('manages the account’s objects with the program’s own key, the endpoint with the webhook key', () => {
+		const keyOf = (name: string) => {
+			// `urn:pulumi:…::pulumi:providers:stripe::<provider name>::<id>`
+			const provider = providers.get(name)?.split('::').at(-2) ?? ''
+			return [provider, plain(inputs.get(provider)?.apiKey)]
+		}
+		for (const name of everyName) {
+			expect(keyOf(name), name).toEqual(
+				name === 'stripe-webhook-endpoint'
+					? ['stripe-webhook-admin', 'rk_test_webhook']
+					: ['stripe-account', 'rk_test_resources'],
+			)
 		}
 	})
 
@@ -171,10 +194,9 @@ describe('StripeResources in prod', () => {
 		).toMatchObject({ domainName: 'liverty-music.app', enabled: true })
 	})
 
-	it('declares only the endpoint in dev, which has no secret key to sell with', async () => {
+	it('declares only the endpoint in dev, which has no follow plan objects and needs no resources key', async () => {
 		const dev = await declare('stripe-dev', {
 			env: 'dev',
-			secretKey: pulumi.secret('rk_test_restricted'),
 			webhookAdminKey: pulumi.secret('rk_test_webhook'),
 		})
 		expect([...dev.keys()]).toEqual(['stripe-webhook-endpoint'])
@@ -183,12 +205,23 @@ describe('StripeResources in prod', () => {
 		)
 	})
 
+	it('stops when prod has no key for the program’s own objects, naming it', () => {
+		expect(
+			() =>
+				new StripeResources('stripe-no-key', {
+					env: 'prod',
+					webhookAdminKey: pulumi.secret('rk_test_webhook'),
+					defaultPaymentMethodConfigurationId: defaultConfigurationId,
+				}),
+		).toThrow(/stripeResourcesKey/)
+	})
+
 	it('stops when prod does not say which payment method configuration is the default', () => {
 		expect(
 			() =>
 				new StripeResources('stripe-no-config', {
 					env: 'prod',
-					secretKey: pulumi.secret('sk_test_secret'),
+					resourcesKey: pulumi.secret('rk_test_resources'),
 				}),
 		).toThrow(/stripeDefaultPaymentMethodConfigurationId/)
 	})
