@@ -4,13 +4,7 @@ import type { Environment } from '../../config.js'
 import type { Region, RegionName } from '../region.js'
 import { ApiService, type GoogleApis } from '../services/api.js'
 import { IamService, Roles } from '../services/iam.js'
-
-export interface SecretConfig {
-	/** GCP Secret Manager secret name, e.g. 'fanarttv-api-key'. */
-	name: string
-	/** The secret value to store. Pass as pulumi.secret() to ensure it is encrypted. */
-	value: pulumi.Input<string>
-}
+import { provisionSecrets, type SecretConfig } from './secrets.js'
 
 export interface KubernetesComponentArgs {
 	project: gcp.organizations.Project
@@ -52,18 +46,10 @@ export interface KubernetesComponentArgs {
 	zitadelLoginArtifactRegistry?: gcp.artifactregistry.Repository
 
 	/**
-	 * Runtime secrets to provision in GCP Secret Manager and grant access to the backend-app SA.
-	 * Each entry creates a secret, a version (value from Pulumi config), and an IAM accessor binding.
+	 * Secrets to provision in GCP Secret Manager, each readable by the External
+	 * Secrets operator only (see `provisionSecrets`).
 	 */
 	secrets?: SecretConfig[]
-
-	/**
-	 * Secrets provisioned in GCP Secret Manager with ESO-only access (no backend-app SA binding).
-	 * Used for secrets consumed only through an ExternalSecret: by non-backend workloads
-	 * (e.g., ArgoCD), or by a single backend workload whose secret no workload Service
-	 * Account may read directly (e.g., the fan-passkey-recovery key on the identity service).
-	 */
-	esoOnlySecrets?: SecretConfig[]
 }
 
 export class KubernetesComponent extends pulumi.ComponentResource {
@@ -122,7 +108,6 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 			artifactRegistries,
 			zitadelLoginArtifactRegistry,
 			secrets = [],
-			esoOnlySecrets = [],
 		} = args
 
 		const apiService = new ApiService(project, environment)
@@ -137,9 +122,8 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 			'places.googleapis.com',
 		]
 		const enabledApis = apiService.enableApis(apisToEnable, this)
-		const allSecrets = [...secrets, ...esoOnlySecrets]
 		const enabledSecretManagerApi =
-			allSecrets.length > 0
+			secrets.length > 0
 				? apiService.enableApis(['secretmanager.googleapis.com'], this)
 				: []
 
@@ -546,97 +530,16 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 		// Resulting Pulumi resource: external-secrets-k8s-sa-wif-user
 		iamSvc.bindKubernetesSaUser(esoK8sSaName, esoSa, esoNamespace, this)
 
-		// 3. GCP Secret Manager secrets for backend-app
-		// Both backend-app and ESO SAs receive per-secret SecretAccessor bindings so that
-		// neither SA has broader project-level access than strictly required.
-		for (const secret of secrets) {
-			const secretResource = new gcp.secretmanager.Secret(
-				secret.name,
-				{
-					secretId: secret.name,
-					project: project.projectId,
-					replication: { auto: {} },
-				},
-				{ parent: this, dependsOn: enabledSecretManagerApi },
-			)
-			new gcp.secretmanager.SecretVersion(
-				`${secret.name}-version`,
-				{
-					secret: secretResource.id,
-					secretData: secret.value,
-				},
-				{ parent: this },
-			)
-			new gcp.secretmanager.SecretIamMember(
-				`${secret.name}-backend-app-accessor`,
-				{
-					secretId: secretResource.secretId,
-					project: project.projectId,
-					role: Roles.SecretManager.SecretAccessor,
-					member: pulumi.interpolate`serviceAccount:${backendAppSa.email}`,
-				},
-				{ parent: this },
-			)
-			// fan-api per-secret binding — the backend-app successor reads the
-			// same secrets as backend-app. Added ADDITIVELY so both identities can
-			// read during the migration window; the backend-app binding is
-			// removed at delete-old.
-			new gcp.secretmanager.SecretIamMember(
-				`${secret.name}-fan-api-accessor`,
-				{
-					secretId: secretResource.secretId,
-					project: project.projectId,
-					role: Roles.SecretManager.SecretAccessor,
-					member: pulumi.interpolate`serviceAccount:${fanApiSa.email}`,
-				},
-				{ parent: this },
-			)
-			// ESO per-secret binding — avoids project-level secretAccessor
-			new gcp.secretmanager.SecretIamMember(
-				`${secret.name}-eso-accessor`,
-				{
-					secretId: secretResource.secretId,
-					project: project.projectId,
-					role: Roles.SecretManager.SecretAccessor,
-					member: pulumi.interpolate`serviceAccount:${esoSa.email}`,
-				},
-				{ parent: this },
-			)
-		}
-
-		// 3b. GCP Secret Manager secrets with ESO-only access
-		// These secrets are consumed only via ExternalSecret (e.g., by ArgoCD, or the
-		// identity-provider keys by the identity service).
-		// Only the ESO SA receives SecretAccessor — no backend-app SA binding.
-		for (const secret of esoOnlySecrets) {
-			const secretResource = new gcp.secretmanager.Secret(
-				secret.name,
-				{
-					secretId: secret.name,
-					project: project.projectId,
-					replication: { auto: {} },
-				},
-				{ parent: this, dependsOn: enabledSecretManagerApi },
-			)
-			new gcp.secretmanager.SecretVersion(
-				`${secret.name}-version`,
-				{
-					secret: secretResource.id,
-					secretData: secret.value,
-				},
-				{ parent: this },
-			)
-			new gcp.secretmanager.SecretIamMember(
-				`${secret.name}-eso-accessor`,
-				{
-					secretId: secretResource.secretId,
-					project: project.projectId,
-					role: Roles.SecretManager.SecretAccessor,
-					member: pulumi.interpolate`serviceAccount:${esoSa.email}`,
-				},
-				{ parent: this },
-			)
-		}
+		// 3. GCP Secret Manager secrets, handed to the workloads by ESO
+		provisionSecrets(
+			secrets,
+			{
+				projectId: project.projectId,
+				externalSecretsEmail: esoSa.email,
+				dependsOn: enabledSecretManagerApi,
+			},
+			this,
+		)
 
 		// ArgoCD Image Updater Service Account
 		const imageUpdaterK8sSaName = 'argocd-image-updater'
