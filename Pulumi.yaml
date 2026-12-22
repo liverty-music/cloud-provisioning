@@ -3,7 +3,7 @@ description: Cloud resources, such as GCP, GitHub, etc. provisioned by Pulumi.
 runtime:
   name: nodejs
   options:
-    packagemanager: npm
+    packagemanager: bun
 config:
   pulumi:tags:
     value:

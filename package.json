@@ -34,8 +34,8 @@
     "@pulumi/tls": "^5.2.1",
     "@pulumiverse/zitadel": "^0.2.0"
   },
-  "allowScripts": {
-    "file:sdks/posthog": true,
-    "file:sdks/stripe": true
-  }
+  "trustedDependencies": [
+    "@pulumi/posthog",
+    "@pulumi/stripe"
+  ]
 }

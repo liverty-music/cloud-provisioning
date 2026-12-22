@@ -12,3 +12,6 @@ GOOGLE_CLOUD_QUOTA_PROJECT = "liverty-music-prod"
 # silently drifted. See OpenSpec change `automate-dependency-updates`, task 5.2a.
 kustomize = "5.8.3"
 kubeconform = "0.8.0"
+# Installs packages (Pulumi.yaml `packagemanager: bun`); the program and the
+# check scripts still run on Node (.nvmrc).
+bun = "1.5.0"

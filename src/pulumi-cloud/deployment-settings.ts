@@ -10,15 +10,16 @@ const REPOSITORY = 'liverty-music/cloud-provisioning'
  *
  * THIS LIST IS A SECURITY CONTROL, NOT A PERFORMANCE KNOB.
  *
- * A preview runs `npm ci` and then executes this program, and the program
- * resolves production provider credentials from ESC at stack load
+ * A preview runs `bun install` (Pulumi.yaml `packagemanager: bun`) and then
+ * executes this program, and the program resolves production provider
+ * credentials from ESC at stack load
  * (`Pulumi.<stack>.yaml` → `environment:`). `skipInstallDependencies` is left
  * at its default of `false`, so the dependency tree of whatever pull request
  * triggered the preview is installed and executed with those credentials.
  *
  * What may trigger a preview therefore decides *whose code* runs with them.
  *
- * DO NOT ADD `package.json` OR `package-lock.json`.
+ * DO NOT ADD `package.json` OR `bun.lock`.
  *
  * It is a reasonable-looking change to make — a dependency bump does alter
  * what this program does, so previewing it looks like an improvement. It is
