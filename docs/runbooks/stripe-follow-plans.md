@@ -1,6 +1,18 @@
 # Stripe follow plans
 
-Fans pay for a bigger follow plan (HALL 300 JPY, ARENA 700 JPY a month, tax included) through a Stripe Subscription. This runbook says which Stripe settings the plans need, which of them this program manages, and the one setting that is made by hand. OpenSpec change: `cap-follows-with-fan-plans`.
+Fans pay for a bigger follow plan (HALL 300 JPY, ARENA 700 JPY a month, tax included) through a Stripe Subscription. This runbook says which Stripe accounts there are, which Stripe objects the plans need and this program manages, which keys do so, and which settings are made by hand. OpenSpec changes: `cap-follows-with-fan-plans`, `charge-follow-plans-in-livemode`.
+
+## Stripe accounts
+
+One live account serves Liverty Music. Sandboxes are separated by purpose, and Stripe does not copy settings between live mode and a sandbox ([Stripe](https://docs.stripe.com/sandboxes/dashboard/sandbox-settings)).
+
+| Account | Use |
+|---|---|
+| `pannpers.dev` (live) | production, after [the switch to live mode](stripe-livemode-cutover.md) |
+| `staging` (still named `pannpers.dev sandbox`; renamed at the switch) | production until the switch; afterwards, trying a Dashboard setting or a key's permissions before live |
+| `ci` | the nightly Stripe Sandbox E2E |
+| `local` | development on a laptop |
+| `dev` | unused while the dev environment is stopped |
 
 ## What this program manages
 
@@ -27,7 +39,16 @@ pulumi refresh -s prod --target 'urn:pulumi:prod::liverty-music::liverty-music:s
 
 The next `pulumi up` then turns the feature off again. The owner runs both (prod is applied from the Pulumi Cloud console).
 
-They are created with `stripeSecretKey`, a secret key in prod. The webhook admin key may write only webhook endpoints, and the dev stack's `stripeSecretKey` is a restricted key that cannot write Products, Prices or Billing Portal configurations.
+### Which key does what
+
+| ESC `liverty-music/prod` `pulumiConfig.` | Used by | May write |
+|---|---|---|
+| `stripeSecretKey` | every backend workload | Customers, Subscriptions, Customer portal (and read Prices, Invoices and PaymentIntents) |
+| `stripeResourcesKey` | this program, for every object above and the wallet settings; prod only, and `pulumi` fails without it | Products, Prices, Payment method domains, Payment method configurations, Customer portal |
+| `stripeWebhookAdminKey` | this program, for the webhook endpoint | Webhook endpoints |
+| `stripeTestFollowPlanKey` | the backend's sandbox E2E, through the Actions secret `STRIPE_TEST_FOLLOW_PLAN_KEY` this program publishes; a key of the `ci` sandbox | the same as `stripeSecretKey` |
+
+In live mode all of them are restricted keys; the permissions and access policies are in [stripe-livemode-cutover.md](stripe-livemode-cutover.md#the-three-keys).
 
 ### Changing a price
 
@@ -37,7 +58,7 @@ Stripe Prices cannot change. Changing `unitAmount` in `src/stripe/follow-plan.ts
 
 Why by hand: Stripe has no API for the subscription retry and failed-payment email settings; they exist only in the Dashboard (the first case in AGENTS.md, "the service has no API").
 
-Each Stripe account keeps its own settings. The live account `pannpers.dev` needs all three below before fans are charged for real. A sandbox needs only the first two, which decide what the backend receives when a test payment fails; Stripe does not email customers from a sandbox ([Stripe: testing](https://docs.stripe.com/testing-use-cases)).
+The live account `pannpers.dev` needs all three below before fans are charged for real. A sandbox needs only the first two, which decide what the backend receives when a test payment fails; Stripe does not email customers from a sandbox ([Stripe: testing](https://docs.stripe.com/testing-use-cases)).
 
 1. **Billing → Revenue recovery → Retries**, under **Card payments** choose **Manage**: select **Smart Retries**, up to 8 times within 2 weeks.
 2. On the same tab, under **Subscription status**, **If all retries for a payment fail**: choose **cancel the subscription**. The backend then receives `customer.subscription.deleted` and returns the fan to LIVE HOUSE, keeping the artists by hype level.
@@ -45,15 +66,21 @@ Each Stripe account keeps its own settings. The live account `pannpers.dev` need
 
 Verify by reading the same pages again, and record the date below.
 
-| Account | Retries and cancellation | Failed-payment email | Checked on |
-|---|---|---|---|
-| `pannpers.dev` (live) | set | on | 2026-12-10 |
-| `pannpers.dev sandbox` (prod stack until the switch to live) | set | not needed | 2026-12-10 |
-| `dev` sandbox | not yet (dev stopped) | not needed | |
+## Settings by account
+
+What has been set by hand in each account. The customer emails of the live account (Japanese, receipts for payments and refunds) are set as [the cutover runbook](stripe-livemode-cutover.md#1-prepare-the-live-account) says.
+
+| Account | Retries and cancellation | Failed-payment email | Customer emails | Checked on |
+|---|---|---|---|---|
+| `pannpers.dev` (live) | set | on | not checked | 2026-12-10 |
+| `staging` (`pannpers.dev sandbox`) | set | not needed | not needed | 2026-12-10 |
+| `ci` | not checked | not needed | not needed | |
+| `local` | not checked | not needed | not needed | |
+| `dev` | not yet (dev stopped) | not needed | not needed | |
 
 ## When dev runs again
 
-1. Put a secret key (`sk_test_…`) of the `dev` sandbox into ESC `liverty-music/dev` `pulumiConfig.stripeSecretKey`, and set `liverty-music:stripeDefaultPaymentMethodConfigurationId` in `Pulumi.dev.yaml` to that sandbox's default payment method configuration.
+1. Put two restricted keys of the `dev` sandbox into ESC `liverty-music/dev`, as `pulumiConfig.stripeSecretKey` and `pulumiConfig.stripeResourcesKey`, with the permissions of the table above, and set `liverty-music:stripeDefaultPaymentMethodConfigurationId` in `Pulumi.dev.yaml` to that sandbox's default payment method configuration.
 2. In `src/stripe/resources.ts`, let dev past the `env !== 'prod'` condition, with dev's own domain. Run `pulumi up -s dev` and copy the three ids into `k8s/namespaces/backend/overlays/dev/fan-api/configmap.env`.
 3. Make the retry and cancellation settings above in the `dev` sandbox.
 

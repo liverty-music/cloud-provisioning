@@ -54,6 +54,14 @@ const pocketSignToken = config.getSecret('pocketSignToken')
 // by the fan-api deployment via the ESO ExternalSecret (added in a follow-up PR,
 // AFTER this GSM secret exists — ESO fails the whole bundle on a missing key).
 const stripeSecretKey = config.getSecret('stripeSecretKey')
+// Restricted Stripe key this program manages the Stripe account's Products,
+// Prices, payment method settings and billing portal with
+// (src/stripe/resources.ts). Separate from `stripeSecretKey`, the backend's,
+// which may not write them (OpenSpec `charge-follow-plans-in-livemode`, design
+// decision 3). Required in the prod stack. Sourced via `pulumi env set
+// liverty-music/prod pulumiConfig.stripeResourcesKey --file - --secret
+// --string`. Permissions: docs/runbooks/stripe-livemode-cutover.md.
+const stripeResourcesKey = config.getSecret('stripeResourcesKey')
 // Stripe sandbox (test-mode) secret key for the backend's opt-in sandbox E2E
 // (`make test-stripe-e2e`) when run in CI. Distinct from `stripeSecretKey` (the
 // fan-api runtime key): this is the dedicated `ci` sandbox's `sk_test_…`, exposed
@@ -63,6 +71,14 @@ const stripeSecretKey = config.getSecret('stripeSecretKey')
 // "sk_test_…" --secret`. When unset, the secret is simply not created and the
 // E2E job stays skipped.
 const stripeTestSecretKey = config.getSecret('stripeTestSecretKey')
+// Restricted key of the same `ci` sandbox with exactly the permissions of the
+// backend's production key, so the sandbox E2E fails when a Stripe request
+// needs a permission that key lacks. Exposed as the backend repository's
+// Actions secret STRIPE_TEST_FOLLOW_PLAN_KEY, in the prod stack only like
+// STRIPE_TEST_SECRET_KEY. Sourced via `pulumi env set liverty-music/prod
+// pulumiConfig.stripeTestFollowPlanKey --file - --secret --string`. When unset,
+// the secret is not created.
+const stripeTestFollowPlanKey = config.getSecret('stripeTestFollowPlanKey')
 // PostHog personal API key the frontend's image build uses to upload source
 // maps to Error Tracking (OpenSpec `capture-client-errors`, design D7), scoped
 // to the prod project (190464) with the "Source map upload" preset
@@ -145,7 +161,7 @@ const env = pulumi.getStack() as Environment
 // livemode account is involved yet.
 const stripeResources = new StripeResources('stripe', {
 	env,
-	secretKey: stripeSecretKey,
+	resourcesKey: stripeResourcesKey,
 	webhookAdminKey: stripeWebhookAdminKey,
 	defaultPaymentMethodConfigurationId: config.get(
 		'stripeDefaultPaymentMethodConfigurationId',
@@ -424,15 +440,25 @@ new GitHubRepositoryComponent({
 	variables: sharedVariables,
 	secrets: ciBotSecrets,
 	requiredStatusCheckContexts: ['CI Success'],
-	// Repo-level Stripe sandbox test key for the opt-in sandbox E2E job
+	// Repo-level Stripe sandbox test keys for the opt-in sandbox E2E job
 	// (`make test-stripe-e2e`). Repo-level (not environment-scoped) so a
 	// scheduled / workflow_dispatch job with no `environment:` can read it.
 	// Managed in the prod stack only (repo-level secrets are singular per repo,
 	// so a single stack must own them — mirrors the cloud-provisioning repo's
-	// prod-gated repositorySecrets). Absent until the ESC value is set.
+	// prod-gated repositorySecrets). Each is absent until its ESC value is set.
 	repositorySecrets:
-		env === 'prod' && stripeTestSecretKey
-			? { STRIPE_TEST_SECRET_KEY: stripeTestSecretKey }
+		env === 'prod'
+			? {
+					...(stripeTestSecretKey
+						? { STRIPE_TEST_SECRET_KEY: stripeTestSecretKey }
+						: {}),
+					...(stripeTestFollowPlanKey
+						? {
+								STRIPE_TEST_FOLLOW_PLAN_KEY:
+									stripeTestFollowPlanKey,
+							}
+						: {}),
+				}
 			: undefined,
 })
 
