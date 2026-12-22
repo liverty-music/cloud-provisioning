@@ -79,6 +79,22 @@ To watch it: `gh run list --repo liverty-music/cloud-provisioning --workflow bum
 
 ArgoCD detects the `cloud-provisioning:main` bump commit and rolls the prod Deployments / CronJobs with the new `image:` reference and `app.kubernetes.io/version` label. Pods restart; image bytes resolve via the AR tag → digest lookup.
 
+#### Wait for the rollout
+
+After the bump workflow has succeeded, wait on the ArgoCD Application (`frontend` or `backend`), not on Deployments: it needs no Deployment name, covers every workload of the release and ends at the timeout. `--core` talks to the cluster with your kubeconfig, so no ArgoCD login is needed; it reads ArgoCD's settings from the context's namespace, hence the temporary kubeconfig set to `argocd`.
+
+```bash
+APP=frontend
+K=$(mktemp) \
+  && kubectl config view --minify --flatten --context=gke_liverty-music-prod_asia-northeast2_autopilot-cluster-osaka > "$K" \
+  && kubectl --kubeconfig="$K" config set-context --current --namespace=argocd \
+  && KUBECONFIG="$K" argocd app get "$APP" --core --refresh > /dev/null \
+  && KUBECONFIG="$K" argocd app wait "$APP" --core --sync --health --timeout 600
+echo "exit $?"; rm -f "$K"
+```
+
+`--refresh` makes ArgoCD read the latest `main` first. Without it, the wait can pass at once on the state from before the bump.
+
 ### 4. Verify
 
 ```bash
@@ -180,6 +196,8 @@ gh workflow run bump-prod-pin.yml -R liverty-music/cloud-provisioning -f compone
 # Abort: put the candidate back on the stable tag. Fans were never on the held release.
 gh workflow run bump-prod-pin.yml -R liverty-music/cloud-provisioning -f component=backend -f mode=abort
 ```
+
+After a promotion, wait for the rollout as in "Wait for the rollout" above.
 
 Promotion is an ordinary rolling update of the stable Deployment, so it is as gap-free as a release. An abort needs no rollout of stable. A release or pre-release cut while another is held replaces the candidate pin, so promote or abort a held release before cutting the next one. Re-running or redelivering a release of the tag that stable already has changes nothing and leaves a held candidate alone.
 
