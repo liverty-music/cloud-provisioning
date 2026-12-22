@@ -1,3 +1,6 @@
+# Tools run from node_modules/.bin (no `npx`: it costs about 0.5 s a call).
+export PATH := $(CURDIR)/node_modules/.bin:$(PATH)
+
 .PHONY: lint lint-ts lint-k8s fix test check
 
 ## lint: all linters — TypeScript (biome + tsc) and K8s manifests (kustomize + kube-linter + spot check)
@@ -5,9 +8,9 @@ lint: lint-ts lint-k8s
 
 ## lint-ts: biome check + typecheck for Pulumi code and the lint scripts
 lint-ts:
-	npx biome check src scripts
-	npx tsc --noEmit
-	npx tsc --noEmit -p scripts
+	biome check src scripts
+	tsc --noEmit
+	tsc --noEmit -p scripts
 
 ## lint-k8s: patched Login V2 image check + image digest check + render + kube-linter + spot nodeSelector check + collector config check (needs Docker) + CRD version/schema validation for K8s manifests
 ## Renders all four overlay groups (11 namespaces × 2 envs + 1 cluster × 2 envs = 24 overlays).
@@ -23,7 +26,7 @@ lint-ts:
 # kinds whose CRDs are not rendered here (Gateway API, NACK, GKE-managed).
 # Rendered CRDs are checked against their own served versions first by
 # scripts/check-crd-versions.ts, which is what catches an unserved apiVersion.
-# The check scripts are TypeScript run directly by Node (needs `npm ci`).
+# The check scripts are TypeScript run directly by Node (needs `bun install`).
 KUBERNETES_VERSION ?= 1.35.0
 CRDS_CATALOG_REF ?= ad3b08c5045129d7bb1eeffd8e61719b2c8dd1e2
 # Downloaded schemas are cached so a flaky network (the pre-commit gate runs
@@ -62,11 +65,11 @@ lint-k8s:
 
 ## fix: auto-fix formatting (biome)
 fix:
-	npx biome check --write src scripts
+	biome check --write src scripts
 
 ## test: vitest unit tests
 test:
-	npm test
+	vitest run
 
 ## check: full pre-commit check (lint-ts + test; lint-k8s requires kustomize/kube-linter)
 check: lint-ts test

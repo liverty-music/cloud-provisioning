@@ -67,8 +67,11 @@ This project provisions and manages cloud resources for Liverty Music, including
 2. **Install dependencies:**
 
    ```bash
-   npm install
+   bun install
    ```
+
+   Bun installs the packages (the version is pinned in `.mise.toml`); the
+   program itself runs on Node (`.nvmrc`).
 
    The PostHog provider is a local SDK (`sdks/posthog`) whose compiled `bin/`
    is git-ignored. If `pulumi preview` fails with `SyntaxError: The
@@ -157,12 +160,12 @@ pulumi stack select prod      # Production environment
 
 ### Available Scripts
 
-- `npm run lint` – Lint code with Biome
-- `npm run format` – Format code with Biome
-- `npm run check` – Run Biome checks (combines lint and format)
-- `npm run typecheck` – Run TypeScript type checking
-- `npm run build` – Compile TypeScript to JavaScript
-- `npm run dev` – Watch mode for development
+- `bun run lint` – Lint code with Biome
+- `bun run format` – Format code with Biome
+- `bun run check` – Run Biome checks (combines lint and format)
+- `bun run typecheck` – Run TypeScript type checking
+- `bun run build` – Compile TypeScript to JavaScript
+- `bun run dev` – Watch mode for development
 
 ### Node.js Requirements
 
