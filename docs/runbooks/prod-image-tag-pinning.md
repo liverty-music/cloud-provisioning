@@ -81,7 +81,7 @@ ArgoCD detects the `cloud-provisioning:main` bump commit and rolls the prod Depl
 
 #### Wait for the rollout
 
-After the bump workflow has succeeded, wait on the ArgoCD Application (`frontend` or `backend`), not on Deployments: it needs no Deployment name, covers every workload of the release and ends at the timeout. `--core` talks to the cluster with your kubeconfig, so no ArgoCD login is needed; it reads ArgoCD's settings from the context's namespace, hence the temporary kubeconfig set to `argocd`.
+First confirm that `main` has the commit of your release or promotion (`feat(prod): pin ...` or `feat(prod): promote ...`, with your tag): another release's bump run succeeding says nothing about yours, and the wait passes at once while yours is not yet committed. Then wait on the ArgoCD Application (`frontend` or `backend`), not on Deployments: it needs no Deployment name, covers every workload of the release and ends at the timeout. `--core` talks to the cluster with your kubeconfig, so no ArgoCD login is needed; it reads ArgoCD's settings from the context's namespace, hence the temporary kubeconfig set to `argocd`.
 
 ```bash
 APP=frontend
@@ -94,6 +94,7 @@ echo "exit $?"; rm -f "$K"
 ```
 
 `--refresh` makes ArgoCD read the latest `main` first. Without it, the wait can pass at once on the state from before the bump.
+Finish by checking that the Deployments carry the new tag (step 4).
 
 ### 4. Verify
 
