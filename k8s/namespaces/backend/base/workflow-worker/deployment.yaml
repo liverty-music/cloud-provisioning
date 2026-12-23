@@ -19,7 +19,7 @@ spec:
       # The runtime waits up to 30 s for running workflows to stop; a workflow
       # it interrupts is resumed by the next Pod.
       terminationGracePeriodSeconds: 60
-      serviceAccountName: fan-api
+      serviceAccountName: workflow-worker
       containers:
       - name: worker
         image: worker
@@ -55,6 +55,7 @@ spec:
         # POSTMARK_SERVER_TOKEN, for the emails of the user workflows.
         - secretRef:
             name: backend-secrets
+        # Last, so that its DATABASE_USER wins over the one of fan-api-config.
         - configMapRef:
             name: workflow-worker-config
         # Ready only once the runtime runs its queues and schedules. The worker
