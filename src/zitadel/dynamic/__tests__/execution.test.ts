@@ -5,9 +5,8 @@ vi.mock('../api-client.js', () => ({
 }))
 
 const apiClient = await import('../api-client.js')
-const { executionFunctionProvider, executionRequestProvider } = await import(
-	'../execution.js'
-)
+const { executionFunctionProvider, executionRequestProvider } =
+	await import('../execution.js')
 
 const mockedCall = vi.mocked(apiClient.zitadelApiCall)
 

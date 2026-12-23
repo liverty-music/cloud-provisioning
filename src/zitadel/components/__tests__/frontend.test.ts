@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+
 import { fanSignInUris } from '../frontend.js'
 
 describe('fan application sign-in addresses', () => {

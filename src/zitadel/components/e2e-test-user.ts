@@ -1,5 +1,6 @@
 import * as pulumi from '@pulumi/pulumi'
 import * as zitadel from '@pulumiverse/zitadel'
+
 import type { Environment } from '../../config.js'
 import {
 	type E2eTestFanSlot,

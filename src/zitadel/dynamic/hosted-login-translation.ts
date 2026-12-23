@@ -1,4 +1,5 @@
 import * as pulumi from '@pulumi/pulumi'
+
 import { type JwtProfile, zitadelApiCall } from './api-client.js'
 
 export interface ZitadelHostedLoginTranslationArgs {

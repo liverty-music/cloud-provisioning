@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+
 import { declaredImageNames, unpinnedImages } from '../check-image-pins.ts'
 
 const DIGEST = `sha256:${'a'.repeat(64)}`

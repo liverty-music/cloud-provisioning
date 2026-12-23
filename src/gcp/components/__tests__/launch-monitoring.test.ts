@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
+
 import * as pulumi from '@pulumi/pulumi'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-// biome-ignore lint/suspicious/noExplicitAny: resource inputs of many shapes
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- resource inputs of many shapes
 type Inputs = Record<string, any>
 
 // Inputs of every resource the components declare, by resource name.
@@ -36,9 +37,8 @@ beforeAll(async () => {
 		projectId: 'liverty-music-prod',
 		notificationChannels: [CHAT],
 	}
-	const { PublicEndpointMonitoring } = await import(
-		'../public-endpoint-monitoring.js'
-	)
+	const { PublicEndpointMonitoring } =
+		await import('../public-endpoint-monitoring.js')
 	const { WorkloadMonitoring } = await import('../workload-monitoring.js')
 	const { PlatformMonitoring } = await import('../platform-monitoring.js')
 	const { declareBillingBudget } = await import('../billing-budget.js')

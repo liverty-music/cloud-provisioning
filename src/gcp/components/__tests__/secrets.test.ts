@@ -1,8 +1,15 @@
 import * as pulumi from '@pulumi/pulumi'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-// biome-ignore lint/suspicious/noExplicitAny: resource inputs of many shapes
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- resource inputs of many shapes
 type Inputs = Record<string, any>
+
+// `@pulumi/pulumi` exports `runtime.waitForRPCs` but marks it `@internal`, so
+// its declarations leave it out. It drains the queue of registrations, which
+// makes this wait exact where a timeout would only be long enough.
+const waitForRPCs = (
+	pulumi.runtime as unknown as { waitForRPCs: () => Promise<void> }
+).waitForRPCs
 
 const declared: { name: string; type: string; inputs: Inputs }[] = []
 
@@ -38,7 +45,7 @@ beforeAll(async () => {
 		},
 		parent,
 	)
-	await pulumi.runtime.waitForRPCs()
+	await waitForRPCs()
 })
 
 describe('Secret Manager access', () => {

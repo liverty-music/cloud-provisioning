@@ -1,5 +1,6 @@
 import * as gcp from '@pulumi/gcp'
 import * as pulumi from '@pulumi/pulumi'
+
 import type { Environment } from '../../config.js'
 import { ApiService } from '../services/api.js'
 
@@ -66,8 +67,7 @@ export interface ProjectComponentArgs {
 
 export class ProjectComponent extends pulumi.ComponentResource {
 	public readonly folder:
-		| gcp.organizations.Folder
-		| pulumi.Output<gcp.organizations.Folder>
+		gcp.organizations.Folder | pulumi.Output<gcp.organizations.Folder>
 	public readonly project: gcp.organizations.Project
 
 	constructor(

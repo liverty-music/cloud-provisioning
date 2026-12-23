@@ -1,5 +1,6 @@
 import * as cloudflare from '@pulumi/cloudflare'
 import * as pulumi from '@pulumi/pulumi'
+
 import type { CloudflareConfig } from '../config.js'
 
 export interface SupportEmailRoutingArgs {

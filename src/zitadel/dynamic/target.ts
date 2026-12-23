@@ -1,4 +1,5 @@
 import * as pulumi from '@pulumi/pulumi'
+
 import { type JwtProfile, zitadelApiCall } from './api-client.js'
 
 export type TargetType = 'REST_CALL' | 'REST_WEBHOOK' | 'REST_ASYNC'

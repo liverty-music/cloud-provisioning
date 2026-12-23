@@ -1,4 +1,5 @@
 import * as pulumi from '@pulumi/pulumi'
+
 import { SupportEmailRouting } from './cloudflare/components/support-email-routing.js'
 import type { CloudflareConfig } from './cloudflare/config.js'
 import type { Environment } from './config.js'
@@ -230,8 +231,7 @@ if (
 	)
 }
 const postgresAvailabilityType = postgresAvailabilityTypeRaw as
-	| 'ZONAL'
-	| 'REGIONAL'
+	'ZONAL' | 'REGIONAL'
 // Allow-list rather than block-list: any stack other than `dev`
 // (today `prod`; tomorrow `staging` if added to `Environment`) is
 // implicitly off-limits to the shutdown switch. Adding a new

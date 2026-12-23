@@ -3,6 +3,7 @@
 // /tmp/rendered). Runs directly on Node 24 (type stripping), no build step.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+
 import { parseAllDocuments } from 'yaml'
 
 // A Kubernetes object as parsed from YAML. Fields are read defensively, so

@@ -2,6 +2,7 @@ import * as gcp from '@pulumi/gcp'
 import * as pulumi from '@pulumi/pulumi'
 import * as random from '@pulumi/random'
 import * as tls from '@pulumi/tls'
+
 import type { CloudflareConfig } from '../cloudflare/config.js'
 import type { Environment } from '../config.js'
 import { AnalyticsWarehouseComponent } from './components/analytics-warehouse.js'
@@ -162,8 +163,7 @@ export const NetworkConfig = {
  */
 export class Gcp {
 	public readonly folder:
-		| gcp.organizations.Folder
-		| pulumi.Output<gcp.organizations.Folder>
+		gcp.organizations.Folder | pulumi.Output<gcp.organizations.Folder>
 	public readonly project: gcp.organizations.Project
 	public readonly projectId: pulumi.Output<string>
 	public readonly region: string = Regions.Osaka

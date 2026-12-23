@@ -20,6 +20,7 @@
 // are left to kubeconform's catalog fallback.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
+
 import {
 	asArray,
 	get,

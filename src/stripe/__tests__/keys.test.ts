@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+
 import { checkStripeKey, validStripeKey } from '../keys.js'
 
 describe('validStripeKey', () => {

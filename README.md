@@ -160,10 +160,11 @@ pulumi stack select prod      # Production environment
 
 ### Available Scripts
 
-- `bun run lint` – Lint code with Biome
-- `bun run format` – Format code with Biome
-- `bun run check` – Run Biome checks (combines lint and format)
-- `bun run typecheck` – Run TypeScript type checking
+- `bun lint` – Lint code
+- `bun fmt` – Format code
+- `bun check` – Run TypeScript type checking
+- `bun test` – Run the unit tests
+- `make lint-ts` – Everything CI checks for the TypeScript code (settings in `bunfig.toml`)
 - `bun run build` – Compile TypeScript to JavaScript
 - `bun run dev` – Watch mode for development
 

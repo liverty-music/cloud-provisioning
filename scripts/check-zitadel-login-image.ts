@@ -18,7 +18,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
 import { parse } from 'yaml'
+
 import { get } from './rendered-manifests.ts'
 
 export const LOGIN_DIR = 'zitadel-login'

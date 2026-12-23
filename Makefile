@@ -1,16 +1,19 @@
-# Tools run from node_modules/.bin (no `npx`: it costs about 0.5 s a call).
+# Bun type checks, lints, formats and tests (bunfig.toml). Other tools run
+# from node_modules/.bin (no `npx`: it costs about 0.5 s a call).
 export PATH := $(CURDIR)/node_modules/.bin:$(PATH)
 
 .PHONY: lint lint-ts lint-k8s fix test check
 
-## lint: all linters — TypeScript (biome + tsc) and K8s manifests (kustomize + kube-linter + spot check)
+## lint: all linters — TypeScript (bun lint + bun fmt + bun check) and K8s manifests (kustomize + kube-linter + spot check)
 lint: lint-ts lint-k8s
 
-## lint-ts: biome check + typecheck for Pulumi code and the lint scripts
+## lint-ts: lint, format check and typecheck for Pulumi code, the lint scripts and the unit specs
 lint-ts:
-	biome check src scripts
-	tsc --noEmit
-	tsc --noEmit -p scripts
+	bun lint src scripts
+	bun fmt --check src scripts
+	bun check
+	bun check -p scripts
+	bun check -p tsconfig.test.json
 
 ## lint-k8s: patched Login V2 image check + image digest check + render + kube-linter + spot nodeSelector check + collector config check (needs Docker) + CRD version/schema validation for K8s manifests
 ## Renders all four overlay groups (11 namespaces × 2 envs + 1 cluster × 2 envs = 24 overlays).
@@ -63,13 +66,14 @@ lint-k8s:
 		-schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/$(CRDS_CATALOG_REF)/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
 		/tmp/rendered
 
-## fix: auto-fix formatting (biome)
+## fix: auto-fix lint findings and formatting
 fix:
-	biome check --write src scripts
+	bun lint --fix src scripts
+	bun fmt src scripts
 
-## test: vitest unit tests
+## test: unit tests (bun test)
 test:
-	vitest run
+	bun test
 
 ## check: full pre-commit check (lint-ts + test; lint-k8s requires kustomize/kube-linter)
 check: lint-ts test

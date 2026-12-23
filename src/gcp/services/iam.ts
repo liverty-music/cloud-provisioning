@@ -1,5 +1,6 @@
 import * as gcp from '@pulumi/gcp'
 import * as pulumi from '@pulumi/pulumi'
+
 import { toKebabCase } from '../../lib/lib.js'
 
 export const Roles = {
@@ -147,8 +148,7 @@ export class IamService {
 		saName: string,
 		saEmail: pulumi.Input<string>,
 		folder:
-			| gcp.organizations.Folder
-			| pulumi.Output<gcp.organizations.Folder>,
+			gcp.organizations.Folder | pulumi.Output<gcp.organizations.Folder>,
 		parent?: pulumi.Resource,
 	): gcp.folder.IAMMember[] {
 		return roles.map((role) => {
