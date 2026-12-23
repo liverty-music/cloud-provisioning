@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: series-image-processor
+  annotations:
+    reloader.stakater.com/auto: "true"
+spec:
+  # One fixed replica: nothing queues in front of it that could scale it. The
+  # workflow worker sends one image at a time and tries again when no answer
+  # comes.
+  replicas: 1
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+  template:
+    spec:
+      terminationGracePeriodSeconds: 45
+      serviceAccountName: series-image-processor
+      automountServiceAccountToken: false
+      containers:
+      - name: series-image-processor
+        image: series-image-processor
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: health
+        - containerPort: 9100
+          name: workflow-worker
+        # Each overlay appends TELEMETRY_SERVICE_VERSION here (Downward API).
+        # Never add a secretRef: whoever takes this process over through an
+        # uploaded file must find nothing in it.
+        env: []
+        envFrom:
+        - configMapRef:
+            name: series-image-processor-config
+        securityContext:
+          allowPrivilegeEscalation: false
+          # libvips reads each image once, from top to bottom, and writes no
+          # temporary file.
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          # `nonroot` of the Alpine image. The image names its user, and
+          # runAsNonRoot accepts only a number.
+          runAsUser: 100
+          runAsGroup: 101
+          capabilities:
+            drop: ["ALL"]
+        lifecycle:
+          preStop:
+            sleep:
+              seconds: 5
+        # Ready once both listeners are bound, not ready while shutting down.
+        readinessProbe:
+          grpc:
+            port: 8080
+          initialDelaySeconds: 2
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        livenessProbe:
+          grpc:
+            port: 8080
+            service: liveness
+          initialDelaySeconds: 10
+          periodSeconds: 20
+          timeoutSeconds: 5
+          failureThreshold: 3
+        # An accepted original (at most 8000x6250 px) took up to 707 MiB to
+        # decode, an interlaced PNG with 16 bits a channel; between requests
+        # the process holds 40 to 155 MiB. A variant takes 1 to 8 s on 1 CPU,
+        # and about 4 times as long on 0.25 (OpenSpec change
+        # deliver-events-through-dbos, design decision 5).
+        resources:
+          requests:
+            cpu: 10m
+            memory: 256Mi
+            ephemeral-storage: 100Mi
+          limits:
+            cpu: "1"
+            memory: 1Gi
+            ephemeral-storage: 100Mi

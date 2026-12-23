@@ -1,0 +1,30 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# series-image-processor: the only process that decodes an image a person
+# uploaded. libvips, a C library, does the decoding, so the process holds no
+# credential and NetworkPolicy series-image-processor (in the parent base, see
+# there) closes the network around it: the workflow worker sends it an original
+# and gets a variant back.
+# OpenSpec change `deliver-events-through-dbos`, design decision 5.
+resources:
+- serviceaccount.yaml
+- deployment.yaml
+- service.yaml
+
+labels:
+- includeSelectors: true
+  pairs:
+    app: series-image-processor
+
+# The bare container `image: series-image-processor` is rewritten to the dev-AR
+# form here; the prod overlay last-write-wins to the prod AR + semver pin.
+images:
+- name: series-image-processor
+  newName: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/series-image-processor
+  newTag: latest
+
+configMapGenerator:
+- name: series-image-processor-config
+  envs:
+  - configmap.env

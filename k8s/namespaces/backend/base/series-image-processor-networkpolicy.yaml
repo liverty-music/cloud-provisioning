@@ -1,0 +1,59 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  # The network of the process that decodes uploaded images. Whoever takes it
+  # over through a crafted file must reach nothing: no database, storage,
+  # metadata server, other backend process or internet address. Enforced by
+  # Dataplane V2. OpenSpec change `deliver-events-through-dbos`, design
+  # decision 5.
+  name: series-image-processor
+spec:
+  podSelector:
+    matchLabels:
+      app: series-image-processor
+  policyTypes:
+  - Ingress
+  - Egress
+  # Only the workflow worker. The kubelet's probes (8080) need no rule: traffic
+  # from the node a Pod runs on is always allowed, so no other Pod reaches the
+  # health port either.
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: workflow-worker
+    ports:
+    - protocol: TCP
+      port: 9100
+  egress:
+  # The telemetry collector (OTLP over HTTP).
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: otel-collector
+      podSelector:
+        matchLabels:
+          app: otel-collector
+    ports:
+    - protocol: TCP
+      port: 4318
+  # The cluster's DNS, to find the collector: NodeLocal DNSCache, at its fixed
+  # address, and kube-dns. No other resolver, so no other server on port 53.
+  - to:
+    - ipBlock:
+        cidr: 169.254.20.10/32
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchExpressions:
+        - key: k8s-app
+          operator: In
+          values:
+          - node-local-dns
+          - kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53

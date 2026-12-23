@@ -118,6 +118,11 @@ patches:
     target:
       kind: ServiceAccount
       name: fan-api
+  # Bind KSA workflow-worker to its dedicated prod GSA (Workload Identity).
+  - path: serviceaccount_workflow_worker_patch.yaml
+    target:
+      kind: ServiceAccount
+      name: workflow-worker
   # Bind KSA organizer-console-api to the admin-console-api prod GSA (reused;
   # no dedicated organizer GSA in this change).
   - path: serviceaccount_organizer_console_api_patch.yaml
@@ -484,6 +489,10 @@ configMapGenerator:
     behavior: merge
     envs:
       - identity/configmap.env
+  - name: series-image-processor-config
+    behavior: merge
+    envs:
+      - series-image-processor/configmap.env
 # Pin all backend images to the prod Artifact Registry with an
 # immutable semantic-version tag. Per OpenSpec `enable-prod-ar-immutable-tags`
 # + the `prod-image-tag-immutability` spec, prod uses semver tags (e.g.,
@@ -548,6 +557,12 @@ images:
   # Bumped with the other backend images by bump-prod-pin.yml.
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/worker
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/worker
+    newTag: v1.193.0 # commit 1ba7d8b31b8537c7f0f90ec4dae2112e44a54a5c
+  # series-image-processor: the only process that decodes uploaded images
+  # (OpenSpec change deliver-events-through-dbos), first published with
+  # v1.193.0. Bumped with the other backend images by bump-prod-pin.yml.
+  - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/series-image-processor
+    newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/series-image-processor
     newTag: v1.193.0 # commit 1ba7d8b31b8537c7f0f90ec4dae2112e44a54a5c
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/concert-discovery
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/concert-discovery

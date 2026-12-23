@@ -183,6 +183,13 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 				displayName: 'Series Image Consumer',
 				appLabel: 'series-image-consumer',
 			},
+			// series-image-processor answers an unusable image with InvalidArgument,
+			// which is no error of the process, so an ERROR line is a failure of
+			// the process itself.
+			{
+				displayName: 'Series Image Processor',
+				appLabel: 'series-image-processor',
+			},
 			// artist-hero-mirror logs ERROR when a run fails (a storage or database
 			// write, or three consecutive failures that stop the run); an artist's
 			// unusable image is skipped with WARN. The next daily run retries.
