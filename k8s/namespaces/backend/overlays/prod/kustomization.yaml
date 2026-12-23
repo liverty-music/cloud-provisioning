@@ -468,6 +468,10 @@ configMapGenerator:
     behavior: merge
     envs:
       - cronjob/sales-reminders/configmap.env
+  - name: workflow-worker-config
+    behavior: merge
+    envs:
+      - workflow-worker/configmap.env
   - name: event-consumer-config
     behavior: merge
     envs:

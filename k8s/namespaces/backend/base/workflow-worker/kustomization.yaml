@@ -20,3 +20,8 @@ images:
 - name: worker
   newName: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/worker
   newTag: latest
+
+configMapGenerator:
+- name: workflow-worker-config
+  envs:
+  - configmap.env

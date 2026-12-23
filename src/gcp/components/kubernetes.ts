@@ -65,6 +65,10 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 	public readonly organizerConsoleApiServiceAccountEmail: pulumi.Output<string>
 	/** Reception API GCP SA email — the unauthenticated venue-reception backend workload; exposed so Postgres can create its dedicated IAM SQL user. */
 	public readonly receptionApiServiceAccountEmail: pulumi.Output<string>
+	/** Workflow Worker GCP SA email — the backend process that runs the durable
+	 *  workflows; exposed so ObjectStorageComponent can grant it bucket-scoped
+	 *  storage.objectAdmin and Postgres can create its IAM SQL user. */
+	public readonly workflowWorkerServiceAccountEmail: pulumi.Output<string>
 	/** Series Image Consumer GCP SA email — the long-running KEDA-scaled
 	 *  consumer that reads uploaded originals and writes processed variants;
 	 *  exposed so ObjectStorageComponent can grant it bucket-scoped
@@ -257,6 +261,46 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 
 		// Bind Kubernetes Service Account (ns/backend/sa/fan-api) to Workload Identity.
 		iamSvc.bindKubernetesSaUser(fanApi, fanApiSa, namespace, this)
+
+		// 2a3. Workflow Worker Service Account (workflow-worker)
+		// The only process that runs durable workflows. It has its own identity
+		// because processing a series image needs both buckets, and a grant to
+		// `fan-api`, whose identity it ran under before, would also reach the
+		// API that faces the internet (OpenSpec change
+		// `deliver-events-through-dbos`, design decision 5). It holds the project
+		// roles of `fan-api`, its own workflow-worker@<project>.iam DB user
+		// (postgres.ts) and bucket-scoped access to both buckets
+		// (ObjectStorageComponent). K8s SA name == GCP SA id ==
+		// `workflow-worker`.
+		const workflowWorker = 'workflow-worker'
+		const workflowWorkerSa = iamSvc.createServiceAccount(
+			`liverty-music-${workflowWorker}`,
+			workflowWorker,
+			'Liverty Music Workflow Worker Service Account',
+			'Backend process that runs the durable workflows; reads uploaded originals and writes processed series images',
+			this,
+		)
+		this.workflowWorkerServiceAccountEmail = workflowWorkerSa.email
+		iamSvc.bindProjectRoles(
+			[
+				Roles.Logging.LogWriter,
+				Roles.Monitoring.MetricWriter,
+				Roles.CloudTrace.Agent,
+				Roles.CloudSql.Client,
+				Roles.CloudSql.InstanceUser,
+				Roles.AiPlatform.User,
+				Roles.ServiceUsage.ServiceUsageConsumer,
+			],
+			workflowWorker,
+			workflowWorkerSa.email,
+			this,
+		)
+		iamSvc.bindKubernetesSaUser(
+			workflowWorker,
+			workflowWorkerSa,
+			namespace,
+			this,
+		)
 
 		// 2b. Admin Console API Service Account (admin-console-api)
 		// A dedicated backend admin workload, isolated from the shared backend-app

@@ -45,18 +45,6 @@ spec:
         # worker holds no identity-provider key.
         - name: IDENTITY_SERVICE_URL
           value: http://identity:9100
-        # The pipeline signal of each create-from-discovered batch goes to the
-        # same PostHog project as the event consumer's.
-        - name: POSTHOG_API_HOST
-          valueFrom:
-            configMapKeyRef:
-              name: event-consumer-config
-              key: POSTHOG_API_HOST
-        - name: POSTHOG_PROJECT_API_KEY
-          valueFrom:
-            configMapKeyRef:
-              name: event-consumer-config
-              key: POSTHOG_PROJECT_API_KEY
         envFrom:
         - configMapRef:
             name: fan-api-config
@@ -67,6 +55,8 @@ spec:
         # POSTMARK_SERVER_TOKEN, for the emails of the user workflows.
         - secretRef:
             name: backend-secrets
+        - configMapRef:
+            name: workflow-worker-config
         # Ready only once the runtime runs its queues and schedules. The worker
         # waits up to 5 minutes for the database and 5 more for DBOS's tables.
         readinessProbe:
