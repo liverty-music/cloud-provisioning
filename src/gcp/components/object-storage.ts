@@ -25,14 +25,15 @@ export interface ObjectStorageArgs {
 	 *  not project-level): it writes to the served bucket and signs the V4
 	 *  upload URL for the internal bucket. */
 	organizerConsoleApiSaEmail: pulumi.Input<string>
-	/** GCP Service Account emails of the series image consumer workload, keyed
-	 *  by a stable label used in the IAM binding logical names. Each receives
+	/** GCP Service Account emails of the workloads that process series images
+	 *  (series image consumer, workflow worker), keyed by a stable label used in
+	 *  the IAM binding logical names. Each receives
 	 *  `roles/storage.objectAdmin` bucket-scoped on BOTH the internal bucket
 	 *  (to read uploaded originals) and the served bucket (to write processed
 	 *  variants under `cdn/{org}/{id}/{variant}.webp`). The key is part of
 	 *  the binding logical names, so adding or removing one entry leaves the
 	 *  others' URNs unchanged. */
-	seriesImageConsumerSaEmails: Record<string, pulumi.Input<string>>
+	seriesImageProcessingSaEmails: Record<string, pulumi.Input<string>>
 	/** GCP Service Account email of the artist-hero-mirror CronJob. Receives
 	 *  `roles/storage.objectAdmin` bucket-scoped on the SERVED bucket only (it
 	 *  writes and deletes `cdn/artists/{artist_id}/{image_id}/{width}.webp`);
@@ -118,7 +119,7 @@ export class ObjectStorageComponent extends pulumi.ComponentResource {
 			environment,
 			location,
 			organizerConsoleApiSaEmail,
-			seriesImageConsumerSaEmails,
+			seriesImageProcessingSaEmails,
 			artistHeroMirrorSaEmail,
 			adminConsoleApiSaEmail,
 			cloudflareConfig,
@@ -216,12 +217,12 @@ export class ObjectStorageComponent extends pulumi.ComponentResource {
 			{ parent: this },
 		)
 
-		// Series image consumer read/write on BOTH buckets: reads the original
+		// Series image processing read/write on BOTH buckets: reads the original
 		// from the internal bucket and writes processed variants to the served
 		// bucket. `objectAdmin` so it can also delete a processed original.
 		// Bucket-scoped only; no project-level storage role.
 		for (const [key, email] of Object.entries(
-			seriesImageConsumerSaEmails,
+			seriesImageProcessingSaEmails,
 		)) {
 			new gcp.storage.BucketIAMMember(
 				`object-storage-internal-${key}-write`,

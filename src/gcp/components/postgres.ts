@@ -101,6 +101,13 @@ export interface PostgresComponentArgs {
 	 */
 	fanApiServiceAccountEmail?: pulumi.Input<string>
 	/**
+	 * workflow-worker GCP SA email. When provided (workload up), a matching IAM
+	 * SQL user (workflow-worker@<project>.iam) is created so the worker
+	 * authenticates as its OWN IAM DB user. App-schema and DBOS grants are
+	 * applied by a separate backend grant migration once this user exists.
+	 */
+	workflowWorkerServiceAccountEmail?: pulumi.Input<string>
+	/**
 	 * series-image-consumer GCP SA email. When provided (workload up), a
 	 * matching IAM SQL user (series-image-consumer@<project>.iam) is created so
 	 * the consumer authenticates as its OWN IAM DB user via the Cloud SQL Go
@@ -169,6 +176,7 @@ export class PostgresComponent extends pulumi.ComponentResource {
 			receptionServiceAccountEmail,
 			zitadelServiceAccountEmail,
 			fanApiServiceAccountEmail,
+			workflowWorkerServiceAccountEmail,
 			seriesImageConsumerServiceAccountEmail,
 			artistHeroMirrorServiceAccountEmail,
 			iamDatabaseUsers = [],
@@ -601,6 +609,26 @@ export class PostgresComponent extends pulumi.ComponentResource {
 					'fan-api',
 					{
 						name: fanApiIamUserName,
+						project: project.projectId,
+						instance: instance.name,
+						type: 'CLOUD_IAM_SERVICE_ACCOUNT',
+					},
+					{ parent: this, dependsOn: [instance] },
+				)
+			}
+
+			// workflow-worker IAM SQL user — only when its SA exists. The grants are
+			// a backend migration that skips a role that does not exist, so it must
+			// run AFTER this user is created.
+			if (workflowWorkerServiceAccountEmail) {
+				const workflowWorkerIamUserName = pulumi
+					.output(workflowWorkerServiceAccountEmail)
+					.apply((email) => email.replace('.gserviceaccount.com', ''))
+
+				new gcp.sql.User(
+					'workflow-worker',
+					{
+						name: workflowWorkerIamUserName,
 						project: project.projectId,
 						instance: instance.name,
 						type: 'CLOUD_IAM_SERVICE_ACCOUNT',

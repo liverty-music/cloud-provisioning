@@ -190,6 +190,9 @@ export class Gcp {
 				 *  for the series cover cut-over (SeriesImage.Get + ReplaceCover), in
 				 *  addition to bucket-scoped storage access. */
 				seriesImageConsumerEmail: pulumi.Output<string>
+				/** Workflow Worker GCP SA email — needs its OWN IAM DB user, in
+				 *  addition to bucket-scoped storage access. */
+				workflowWorkerEmail: pulumi.Output<string>
 				/** Artist Hero Mirror GCP SA email — needs its OWN IAM DB user
 				 *  (reads artists, records the hero image id), in addition to
 				 *  bucket-scoped storage access on the served bucket. */
@@ -855,9 +858,11 @@ export class Gcp {
 				location: Regions.Osaka,
 				organizerConsoleApiSaEmail:
 					kubernetes.organizerConsoleApiServiceAccountEmail,
-				seriesImageConsumerSaEmails: {
+				seriesImageProcessingSaEmails: {
 					'series-image-consumer':
 						kubernetes.seriesImageConsumerServiceAccountEmail,
+					'workflow-worker':
+						kubernetes.workflowWorkerServiceAccountEmail,
 				},
 				artistHeroMirrorSaEmail:
 					kubernetes.artistHeroMirrorServiceAccountEmail,
@@ -871,6 +876,8 @@ export class Gcp {
 				fanApiEmail: kubernetes.fanApiServiceAccountEmail,
 				seriesImageConsumerEmail:
 					kubernetes.seriesImageConsumerServiceAccountEmail,
+				workflowWorkerEmail:
+					kubernetes.workflowWorkerServiceAccountEmail,
 				artistHeroMirrorEmail:
 					kubernetes.artistHeroMirrorServiceAccountEmail,
 				adminConsoleApiEmail:
@@ -915,6 +922,8 @@ export class Gcp {
 			fanApiServiceAccountEmail: this.workloadSAs?.fanApiEmail,
 			seriesImageConsumerServiceAccountEmail:
 				this.workloadSAs?.seriesImageConsumerEmail,
+			workflowWorkerServiceAccountEmail:
+				this.workloadSAs?.workflowWorkerEmail,
 			artistHeroMirrorServiceAccountEmail:
 				this.workloadSAs?.artistHeroMirrorEmail,
 			iamDatabaseUsers: cloudSqlUsers,
