@@ -47,8 +47,8 @@ spec:
             name: backend-secrets
         lifecycle:
           preStop:
-            exec:
-              command: ["sleep", "5"]
+            sleep:
+              seconds: 5
         readinessProbe:
           httpGet:
             path: /readyz

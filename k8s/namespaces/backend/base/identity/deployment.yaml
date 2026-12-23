@@ -50,8 +50,8 @@ spec:
             drop: ["ALL"]
         lifecycle:
           preStop:
-            exec:
-              command: ["sleep", "5"]
+            sleep:
+              seconds: 5
         # Readiness reports the process only: ready once the callers'
         # listeners are bound, not ready while shutting down. The identity
         # provider is not checked; while it is down, requests fail with
