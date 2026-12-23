@@ -87,7 +87,8 @@ jobs:
           sudo install kubeconform /usr/local/bin/
 
       # The check scripts (scripts/*.ts) run on Node and parse the rendered
-      # manifests with the `yaml` devDependency. Bun only installs packages.
+      # manifests with the `yaml` devDependency. Bun installs the packages and
+      # runs the type check, the linter, the formatter and the unit tests.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: .nvmrc

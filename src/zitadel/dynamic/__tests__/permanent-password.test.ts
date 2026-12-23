@@ -5,9 +5,8 @@ vi.mock('../api-client.js', () => ({
 }))
 
 const apiClient = await import('../api-client.js')
-const { permanentPasswordProvider, mergeSecretOutputs } = await import(
-	'../permanent-password.js'
-)
+const { permanentPasswordProvider, mergeSecretOutputs } =
+	await import('../permanent-password.js')
 
 const mockedCall = vi.mocked(apiClient.zitadelApiCall)
 

@@ -9,6 +9,7 @@
 // does, `busybox` included.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+
 import { parse } from 'yaml'
 
 const imageLine = /^\s*(?:-\s+)?image:\s*["']?([^\s"'#]+)/

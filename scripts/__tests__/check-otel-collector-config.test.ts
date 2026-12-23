@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+
 import { findCollectorSetup } from '../check-otel-collector-config.ts'
 import { parseManifests } from '../rendered-manifests.ts'
 

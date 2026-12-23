@@ -1,9 +1,10 @@
 import * as github from '@pulumi/github'
 import * as pulumi from '@pulumi/pulumi'
+
 import {
 	type BufConfig,
-	type GitHubConfig,
 	githubAppAuth,
+	type GitHubConfig,
 	RepositoryName,
 } from '../config.js'
 
@@ -34,8 +35,7 @@ export class GitHubOrganizationComponent extends pulumi.ComponentResource {
 	public readonly organizationSettings: github.OrganizationSettings
 	public readonly repositories: Record<RepositoryName, github.Repository>
 	public readonly secrets: (
-		| github.ActionsSecret
-		| github.ActionsOrganizationSecret
+		github.ActionsSecret | github.ActionsOrganizationSecret
 	)[]
 
 	constructor(

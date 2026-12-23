@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+
 import { manifestsOfKind } from './manifests.js'
 
 /** Every CronJob this repository writes itself. */

@@ -1,5 +1,6 @@
 import * as pulumi from '@pulumi/pulumi'
 import * as pulumiservice from '@pulumi/pulumiservice'
+
 import type { Environment } from '../config.js'
 
 /** GitHub repository holding this Pulumi program. */

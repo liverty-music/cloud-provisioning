@@ -1,6 +1,7 @@
 import * as cloudflare from '@pulumi/cloudflare'
 import * as posthog from '@pulumi/posthog'
 import * as pulumi from '@pulumi/pulumi'
+
 import type { CloudflareConfig } from '../../cloudflare/config.js'
 
 /** PostHog EU Cloud, where the prod project lives. */

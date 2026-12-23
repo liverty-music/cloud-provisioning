@@ -1,5 +1,6 @@
 import * as pulumi from '@pulumi/pulumi'
 import type * as zitadel from '@pulumiverse/zitadel'
+
 import {
 	ZitadelExecutionEvent,
 	ZitadelExecutionFunction,

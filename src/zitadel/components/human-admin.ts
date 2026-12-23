@@ -1,6 +1,7 @@
 import * as pulumi from '@pulumi/pulumi'
 import * as random from '@pulumi/random'
 import * as zitadel from '@pulumiverse/zitadel'
+
 import { ZitadelUserIdpLink } from '../dynamic/user-idp-link.js'
 
 export interface HumanAdminComponentArgs {

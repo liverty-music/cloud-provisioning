@@ -1,5 +1,6 @@
 import * as pulumi from '@pulumi/pulumi'
 import { beforeAll, describe, expect, it } from 'vitest'
+
 import { SupportEmailRouting } from '../support-email-routing.js'
 
 const resources: pulumi.runtime.MockResourceArgs[] = []

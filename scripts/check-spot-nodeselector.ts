@@ -20,6 +20,7 @@
 //   node scripts/check-spot-nodeselector.ts /tmp/rendered
 //   node scripts/check-spot-nodeselector.ts /tmp/rendered/nats.yaml
 import { basename } from 'node:path'
+
 import {
 	asArray,
 	get,

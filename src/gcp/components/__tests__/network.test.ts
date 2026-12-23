@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+
 import { buildHostname, servicesFor, tld } from '../network.js'
 
 const hostnames = (environment: 'dev' | 'prod') =>

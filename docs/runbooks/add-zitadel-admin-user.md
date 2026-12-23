@@ -156,7 +156,7 @@ the duplication doesn't ossify.
 make check
 ```
 
-This runs `biome check`, `tsc --noEmit`, and the vitest suite. Fix
+This runs `bun lint`, `bun fmt --check`, `bun check` and `bun test`. Fix
 anything red before pushing.
 
 ## Step 5 — open the PR and let the auto-deploy take over

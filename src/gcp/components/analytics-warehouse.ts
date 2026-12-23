@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
+
 import * as gcp from '@pulumi/gcp'
 import * as pulumi from '@pulumi/pulumi'
+
 import { IamService, Roles } from '../services/iam.js'
 
 export interface AnalyticsWarehouseComponentArgs {

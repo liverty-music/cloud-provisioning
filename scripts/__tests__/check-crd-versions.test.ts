@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+
 import { checkCrdVersions } from '../check-crd-versions.ts'
 import { parseManifests } from '../rendered-manifests.ts'
 

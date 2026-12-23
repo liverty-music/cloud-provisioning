@@ -1,0 +1,14 @@
+{
+	// The unit specs under src/: tsconfig.json checks only what src/index.ts
+	// imports, which leaves them out. Their "vitest" import is served by
+	// `bun test`, and its types come from bun-types.
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"noEmit": true,
+		// The specs run on Bun, not on the Node target of the program.
+		"target": "es2022",
+		"types": ["node", "bun-types/vitest"]
+	},
+	"files": [],
+	"include": ["src/**/__tests__/**/*.ts"]
+}

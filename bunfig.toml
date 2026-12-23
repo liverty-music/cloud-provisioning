@@ -1,0 +1,26 @@
+# Bun runs the type check (`bun check`), the linter (`bun lint`), the
+# formatter (`bun fmt`) and the unit tests (`bun test`). The Pulumi program
+# itself still runs on Node through ts-node (Pulumi.yaml), which is why
+# `typescript` stays below 7 in package.json while `bun check` follows
+# TypeScript 7.1.
+
+[lint]
+# A warning fails the run too, so that none is left to pile up.
+maxWarnings = 0
+
+[lint.rules]
+# `bun lint` reports it as a warning by default.
+"@typescript-eslint/no-explicit-any" = "error"
+
+[fmt]
+# Tabs (shown 4 wide), single quotes, no semicolons.
+useTabs = true
+tabWidth = 4
+singleQuote = true
+semi = false
+sortImports = true
+
+[test]
+# The specs import from "vitest", which `bun test` serves itself; their types
+# come from `bun-types/vitest` (scripts/tsconfig.json, tsconfig.test.json).
+pathIgnorePatterns = ["node_modules/**", "sdks/**", "zitadel-login/**"]

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+
 import { manifestsOfKind } from './manifests.js'
 
 const ADMIN_PASSWORD = 'postgres-admin-password'

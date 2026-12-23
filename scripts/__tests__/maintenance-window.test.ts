@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+
 import { MAINTENANCE_WINDOW } from '../../src/gcp/maintenance-window.js'
 import { manifestsOfKind } from './manifests.js'
 

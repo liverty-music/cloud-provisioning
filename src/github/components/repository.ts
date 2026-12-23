@@ -1,9 +1,10 @@
 import * as github from '@pulumi/github'
 import * as pulumi from '@pulumi/pulumi'
+
 import type { Environment } from '../../config.js'
 import {
-	type GitHubConfig,
 	githubAppAuth,
+	type GitHubConfig,
 	type RepositoryName,
 } from '../config.js'
 
