@@ -41,7 +41,7 @@ kubectl exec deploy/workflow-worker -n backend -- \
 ```
 
 The `workflow` subcommands run in the worker's Pod, as its database identity
-(`fan-api`), which may also change the workflow records. Every subcommand
+(`workflow-worker`), which may also change the workflow records. Every subcommand
 prints JSON on stdout and logs on stderr.
 
 To only read them, use the personal read-only `db-proxy` login
