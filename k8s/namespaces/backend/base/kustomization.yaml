@@ -30,8 +30,13 @@ resources:
 # workflow-worker: the only process that runs durable workflows (OpenSpec
 # change introduce-durable-workflows).
 - workflow-worker
-# Outside the identity sub-base on purpose: its `labels` transformer
-# (includeSelectors) would rewrite the `from` podSelectors to `app: identity`.
+# series-image-processor: the only process that decodes uploaded images
+# (OpenSpec change deliver-events-through-dbos).
+- series-image-processor
+# Outside the sub-bases on purpose: their `labels` transformer
+# (includeSelectors) would rewrite the `from` and `to` podSelectors to the
+# sub-base's own `app`.
 - identity-networkpolicy.yaml
+- series-image-processor-networkpolicy.yaml
 
 namespace: backend

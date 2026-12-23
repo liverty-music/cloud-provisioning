@@ -423,3 +423,7 @@ configMapGenerator:
   behavior: merge
   envs:
   - identity/configmap.env
+- name: series-image-processor-config
+  behavior: merge
+  envs:
+  - series-image-processor/configmap.env
