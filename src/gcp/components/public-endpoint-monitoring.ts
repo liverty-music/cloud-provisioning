@@ -277,7 +277,7 @@ log_id("requests")
 resource.labels.backend_service_name=~"^${FAN_API_BACKEND}"
 httpRequest.requestUrl:"/liverty_music.rpc."
 httpRequest.requestMethod!="OPTIONS"
-NOT httpRequest.requestUrl=~"\\.ArtistService/(Search|ListSimilar)$"`
+NOT httpRequest.requestUrl=~"[.]ArtistService/(Search|ListSimilar)$"`
 		const callCount = (
 			resourceName: string,
 			metricName: string,
