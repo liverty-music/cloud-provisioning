@@ -13,7 +13,7 @@ data:
       "vapidPublicKey": "BH-m9-6-0-y70MdQG7Lz-htDaz4T_NuYdmcgK5wBEElzXo22AyGs30gvHAtHbWtQBQa4XxySD6ZEaiM9Crwl6Pc",
       "posthogApiHost": "https://beat.liverty-music.app",
       "posthogProjectKey": "phc_CVzLNs8ys4zeczYv36Td3aYgBhzdnaMKUqKBT7tM8H4Q",
-      "stripePublishableKey": "pk_test_51UAmbzLhlskSSXfLeXSwZK1eXhdbHZBKCwBlp2Egi3LSi0FZeNiTnCxfRmEDjTmS3l18HUFovUpDWADyLMvlPKts00Xdb6BeNF",
+      "stripePublishableKey": "pk_live_51UBAdsBUTW8xppf7PefNWK28gyrUd4a3JcxtrHEMIfGoHfIDHBrsmFUDurGIzuhaGuJ2RCY74qn6rPl95ffWtNJA00F5X4HFFj",
       "previewArtistIds": [
         "019e3029-8044-75fc-a662-2ddfce51178e",
         "019e3029-8044-7603-b047-c713d5183f2c",
