@@ -191,7 +191,7 @@ describe('fan API at the load balancer', () => {
 			'alert-fan-api-latency',
 		).conditionPrometheusQueryLanguage
 		const calls = (metric: string) =>
-			`sum(increase(logging_googleapis_com:user_${metric}{monitored_resource="http_load_balancer"}[10m]))`
+			`sum(increase(logging_googleapis_com:user_${metric}{monitored_resource="l7_lb_rule"}[10m]))`
 		expect(promql.query).toBe(
 			`(${calls('fan_api_slow_calls')} / ${calls('fan_api_calls')} > 0.05) and (${calls('fan_api_calls')} >= 20)`,
 		)
