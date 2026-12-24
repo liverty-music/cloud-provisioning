@@ -4,7 +4,7 @@ kind: Kustomization
 resources:
 - serviceaccount.yaml
 # Shared `backend-secrets` Secret (ESO), relocated out of the deleted `server`
-# workload because consumer + cronjobs + admin-console-api all consume it.
+# workload because the other APIs, the worker and the cronjobs all consume it.
 - backend-secrets-external-secret.yaml
 - api-stripe-external-secret.yaml
 # fan-api: the fan-facing backend workload (unify-workload-naming), successor to
@@ -22,8 +22,6 @@ resources:
 - cronjob/artist-refresh
 - cronjob/sales-phase-discovery
 - cronjob/sales-reminders
-- event-consumer
-- series-image-consumer
 # identity: the only workload holding the identity-provider keys (OpenSpec
 # change identity-service).
 - identity

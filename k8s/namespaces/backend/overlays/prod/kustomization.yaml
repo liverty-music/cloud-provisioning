@@ -139,11 +139,6 @@ patches:
     target:
       kind: ServiceAccount
       name: artist-hero-mirror
-  # Bind KSA series-image-consumer to its dedicated prod GSA (Workload Identity).
-  - path: serviceaccount_series_image_consumer_patch.yaml
-    target:
-      kind: ServiceAccount
-      name: series-image-consumer
   # No Spot patch: the Deployments and CronJobs select no ComputeClass, so the
   # cluster default class (k8s/cluster/overlays/prod/compute-class-default.yaml)
   # places them on Spot, falls back to on-demand, and migrates them back
@@ -163,7 +158,7 @@ patches:
   # (measured on fan-web, OpenSpec change add-prod-preview-release, 2026-11-25),
   # and minReadySeconds cannot prevent that. A second replica is blocked by the
   # database: every pool above doubles with a second replica (the budget table in
-  # src/gcp/components/postgres.ts counts 21 of 37 slots with one), so two Pods
+  # src/gcp/components/postgres.ts counts 18 of 37 slots with one), so two Pods
   # need the larger tier first.
   - target:
       kind: Deployment
@@ -343,93 +338,6 @@ patches:
       - op: add
         path: /spec/hostnames
         value: ["api.reception.liverty-music.app"]
-  # Match dev's event-consumer resource sizing.
-  - target:
-      kind: Deployment
-      name: event-consumer
-    patch: |-
-      apiVersion: apps/v1
-      kind: Deployment
-      metadata:
-        name: event-consumer
-      spec:
-        template:
-          spec:
-            containers:
-            - name: consumer
-              resources:
-                requests:
-                  cpu: 10m
-                  memory: 20Mi
-                limits:
-                  cpu: 200m
-                  memory: 128Mi
-  # event-consumer ScaledObject — pin to exactly 1 replica (min=max=1).
-  #
-  # minReplicaCount MUST be 1 (not 0): the Watermill JetStream push
-  # consumers (durables) are deleted when the event-consumer Deployment scales to
-  # zero and no subscriber holds the queue-group interest. A deleted durable
-  # has no metric for KEDA's nats-jetstream scaler to read, so KEDA can never
-  # scale the consumer back up from 0 — events published while idle (e.g. the
-  # daily sales-phase discovery cron) pile up undelivered forever. Keeping one
-  # replica always running holds the durables open so every event is consumed.
-  # Long-lived streams created during earlier always-on periods (CONCERT,
-  # ARTIST, USER) survived by chance; the ticket sale stream, added later,
-  # exposed the deadlock. KEDA still scales up to maxReplicas under load.
-  - target:
-      kind: ScaledObject
-      name: event-consumer
-    patch: |-
-      apiVersion: keda.sh/v1alpha1
-      kind: ScaledObject
-      metadata:
-        name: event-consumer
-      spec:
-        minReplicaCount: 1
-        maxReplicaCount: 1
-  # series-image-consumer Deployment — match dev's resource sizing (libvips needs real
-  # memory; too-small a limit OOM-kills the transcode).
-  - target:
-      kind: Deployment
-      name: series-image-consumer
-    patch: |-
-      apiVersion: apps/v1
-      kind: Deployment
-      metadata:
-        name: series-image-consumer
-      spec:
-        template:
-          spec:
-            containers:
-            - name: series-image-consumer
-              resources:
-                requests:
-                  cpu: 100m
-                  memory: 256Mi
-                limits:
-                  cpu: 500m
-                  memory: 512Mi
-  # series-image-consumer ScaledObject — cap concurrency at 1 replica in prod (serialize
-  # transcodes to keep node-pool memory pressure bounded at launch volume).
-  #
-  # NOTE (deviation from the event-consumer "min=max=1" pin): minReplicaCount
-  # stays at its base 0 (scale-to-zero). Unlike the event-consumer ScaledObject —
-  # whose min MUST be 1 to hold its PUSH JetStream durables open — the
-  # series-image-consumer's `process-series-image` durable is a server-side PULL
-  # work-queue Consumer (declarative NACK) that is NOT torn down when no pod is
-  # bound, so its backlog metric stays readable at 0 replicas and KEDA can always scale back up.
-  # Pinning min=1 here would keep an idle pod resident forever, defeating the
-  # scale-to-zero design. Only maxReplicaCount is pinned.
-  - target:
-      kind: ScaledObject
-      name: series-image-consumer
-    patch: |-
-      apiVersion: keda.sh/v1alpha1
-      kind: ScaledObject
-      metadata:
-        name: series-image-consumer
-      spec:
-        maxReplicaCount: 1
 configMapGenerator:
   # fan-api-config: prod env for the fan-facing backend; DATABASE_USER points at
   # the fan-api IAM DB user (unify-workload-naming). Replaces server-config.
@@ -477,14 +385,6 @@ configMapGenerator:
     behavior: merge
     envs:
       - workflow-worker/configmap.env
-  - name: event-consumer-config
-    behavior: merge
-    envs:
-      - event-consumer/configmap.env
-  - name: series-image-consumer-config
-    behavior: merge
-    envs:
-      - series-image-consumer/configmap.env
   - name: identity-config
     behavior: merge
     envs:
@@ -506,7 +406,7 @@ configMapGenerator:
 # Policy: see docs/runbooks/prod-image-tag-pinning.md
 #
 # Note on the `name:` field: each backend sub-base (`base/server/`,
-# `base/consumer/`, `base/cronjob/*/`) already has its own `images:`
+# `base/identity/`, `base/cronjob/*/`) already has its own `images:`
 # transformer that rewrites the bare container `image: server` →
 # `asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/server:latest`
 # (env-specific config in base is pre-existing tech debt; out of scope
@@ -544,9 +444,6 @@ images:
     newTag: v1.194.0 # commit 2774268cf54a1c2a535364f942ccf4b2d80de7a4
   # server + fan-api pins removed (unify-workload-naming): fan-api + admin-console-api
   # now pull backend/api, so nothing renders backend/server or backend/fan-api.
-  - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/consumer
-    newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/consumer
-    newTag: v1.194.0 # commit 2774268cf54a1c2a535364f942ccf4b2d80de7a4
   # identity: the identity service, the only workload holding the
   # identity-provider keys (OpenSpec change identity-service). Bumped with the
   # other backend images by bump-prod-pin.yml.
@@ -597,10 +494,4 @@ images:
   # backend images by bump-prod-pin.yml.
   - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/artist-hero-mirror
     newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/artist-hero-mirror
-    newTag: v1.194.0 # commit 2774268cf54a1c2a535364f942ccf4b2d80de7a4
-  # series-image-consumer: shipped from the shared backend AR repo
-  # (backend/series-image-consumer). Pinned to the prod AR + semver tag; the
-  # bump-prod-pin workflow keeps this in lock-step with the other backend images.
-  - name: asia-northeast2-docker.pkg.dev/liverty-music-dev/backend/series-image-consumer
-    newName: asia-northeast2-docker.pkg.dev/liverty-music-prod/backend/series-image-consumer
     newTag: v1.194.0 # commit 2774268cf54a1c2a535364f942ccf4b2d80de7a4

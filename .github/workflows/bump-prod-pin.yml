@@ -187,7 +187,7 @@ jobs:
 
           # Per-component routing. Each component maps to the set of image entries
           # it pins within its overlay. `backend` and `frontend` each pin all of
-          # their release's images in one dispatch (backend: the api/consumer/…
+          # their release's images in one dispatch (backend: the api/worker/…
           # images; frontend: the three web bundles), with the version label +
           # config moving in lock-step.
           case "${COMPONENT}" in
@@ -195,12 +195,11 @@ jobs:
               OVERLAY=backend; AR_REPO=backend
               # `api` is the shared Connect-RPC image (unify-workload-naming),
               # successor to `server`/`fan-api`; it pins both the fan-api and
-              # admin-console-api workloads. `consumer` backs event-consumer.
+              # admin-console-api workloads.
               # sales-phase-discovery / sales-reminders / official-site-refresh /
               # musicbrainz-import / artist-refresh / venue-coordinates-refresh are
               # the CronJob images;
-              # series-image-consumer is the KEDA-scaled long-running consumer
-              # (backend/series-image-consumer); artist-hero-mirror is the daily
+              # artist-hero-mirror is the daily
               # CronJob that mirrors artist background images.
               # They MUST be listed here too or they stay frozen while the rest
               # advance, and schema-drift (e.g. a dropped column) then breaks the
@@ -210,7 +209,7 @@ jobs:
               # images. The backend
               # release retag matrix already publishes all of them under the release
               # tag, so a single dispatch pins them in lock-step.
-              IMAGES="api consumer identity worker concert-discovery artist-image-sync official-site-refresh musicbrainz-import artist-refresh sales-phase-discovery sales-reminders venue-coordinates-refresh series-image-consumer series-image-processor artist-hero-mirror"
+              IMAGES="api identity worker concert-discovery artist-image-sync official-site-refresh musicbrainz-import artist-refresh sales-phase-discovery sales-reminders venue-coordinates-refresh series-image-processor artist-hero-mirror"
               BUMP_LABEL=true
               # The candidate lane's own pin, and the stable image it runs.
               CAND=fan-api-candidate; PRIMARY=api ;;

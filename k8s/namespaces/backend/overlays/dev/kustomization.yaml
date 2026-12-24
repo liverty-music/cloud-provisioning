@@ -95,12 +95,6 @@ patches:
     kind: ServiceAccount
     name: reception-api
 
-# Bind KSA series-image-consumer to its dedicated dev GSA (Workload Identity).
-- path: serviceaccount_series_image_consumer_patch.yaml
-  target:
-    kind: ServiceAccount
-    name: series-image-consumer
-
 # Bind KSA artist-hero-mirror to its dedicated dev GSA (Workload Identity).
 - path: serviceaccount_artist_hero_mirror_patch.yaml
   target:
@@ -300,78 +294,6 @@ patches:
     kind: CronJob
     name: concert-discovery-app
 
-# Right-size resources for event-consumer in dev
-- target:
-    kind: Deployment
-    name: event-consumer
-  patch: |-
-    apiVersion: apps/v1
-    kind: Deployment
-    metadata:
-      name: event-consumer
-    spec:
-      template:
-        spec:
-          containers:
-          - name: consumer
-            resources:
-              requests:
-                cpu: 10m
-                memory: 20Mi
-              limits:
-                cpu: 200m
-                memory: 128Mi
-
-# Reduce maxReplicaCount for event-consumer ScaledObject in dev
-- target:
-    kind: ScaledObject
-    name: event-consumer
-  patch: |-
-    apiVersion: keda.sh/v1alpha1
-    kind: ScaledObject
-    metadata:
-      name: event-consumer
-    spec:
-      maxReplicaCount: 1
-
-# series-image-consumer Deployment in dev: right-sized resources. The Spot nodeSelector
-# comes from the global spot-vm_patch (which targets kind: Deployment), so no
-# explicit spot patch is needed here (unlike the old ScaledJob, which the global
-# patch did not match). libvips still needs real memory even in dev, so the
-# limits stay meaningful (a too-small limit OOM-kills the transcode).
-- target:
-    kind: Deployment
-    name: series-image-consumer
-  patch: |-
-    apiVersion: apps/v1
-    kind: Deployment
-    metadata:
-      name: series-image-consumer
-    spec:
-      template:
-        spec:
-          containers:
-          - name: series-image-consumer
-            resources:
-              requests:
-                cpu: 100m
-                memory: 256Mi
-              limits:
-                cpu: 500m
-                memory: 512Mi
-
-# series-image-consumer ScaledObject in dev: cap concurrency at 1 replica.
-- target:
-    kind: ScaledObject
-    name: series-image-consumer
-  patch: |-
-    apiVersion: keda.sh/v1alpha1
-    kind: ScaledObject
-    metadata:
-      name: series-image-consumer
-    spec:
-      maxReplicaCount: 1
-
 configMapGenerator:
 - name: fan-api-config
   behavior: merge
@@ -417,14 +339,6 @@ configMapGenerator:
   behavior: merge
   envs:
   - workflow-worker/configmap.env
-- name: event-consumer-config
-  behavior: merge
-  envs:
-  - event-consumer/configmap.env
-- name: series-image-consumer-config
-  behavior: merge
-  envs:
-  - series-image-consumer/configmap.env
 - name: identity-config
   behavior: merge
   envs:
