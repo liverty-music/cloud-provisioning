@@ -312,8 +312,11 @@ NOT httpRequest.requestUrl=~"[.]ArtistService/(Search|ListSimilar)$"`
 			pulumi.interpolate`${fanCalls}
 httpRequest.latency>"3s"`,
 		)
+		// Logging writes a metric on `http_load_balancer` entries to the resource
+		// `l7_lb_rule` (`monitoredResourceTypes` of its metric descriptor).
+		// Monitoring refuses a policy that names another resource.
 		const callsIn10Minutes = (metric: gcp.logging.Metric) =>
-			pulumi.interpolate`sum(increase(logging_googleapis_com:user_${metric.name}{monitored_resource="http_load_balancer"}[10m]))`
+			pulumi.interpolate`sum(increase(logging_googleapis_com:user_${metric.name}{monitored_resource="l7_lb_rule"}[10m]))`
 
 		policy(
 			'alert-fan-api-latency',
