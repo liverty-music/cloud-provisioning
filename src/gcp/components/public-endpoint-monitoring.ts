@@ -35,7 +35,8 @@ const FAN_API_BACKEND = 'gkegw1-[a-z0-9]+-backend-fan-api-svc-80-.+'
  * - A sign-in probe: a client-credentials token request. Zitadel can stop
  *   issuing tokens while `/debug/healthz` stays 200 (zitadel/zitadel#10103),
  *   which no page load shows.
- * - The fan API's 5xx share and p95 latency at the load balancer.
+ * - The fan API's 5xx share at the load balancer, and the p95 latency of the
+ *   calls fans make.
  */
 export class PublicEndpointMonitoring extends pulumi.ComponentResource {
 	constructor(
@@ -261,21 +262,79 @@ export class PublicEndpointMonitoring extends pulumi.ComponentResource {
 			],
 		)
 
+		// The load balancer's own latency metric has no label for the path (every
+		// request has `matched_url_path_rule="/"`), and the uptime checks are
+		// most of its requests. Its access log, which records every request
+		// (`sampleRate` in the fan-api GCPBackendPolicy), has the path. Counted
+		// are the calls to the app's own services, so neither health checks, nor
+		// CORS preflights, nor scanners. `ArtistService/Search` and
+		// `ListSimilar` are left out because on a cache miss they wait for
+		// another company's API: they made 74 of the 77 calls over 3 s that were
+		// not in the slow night of 2026-12-23 (30 days to 2026-12-24).
+		const fanCalls = pulumi.interpolate`resource.type="http_load_balancer"
+resource.labels.project_id="${projectId}"
+log_id("requests")
+resource.labels.backend_service_name=~"^${FAN_API_BACKEND}"
+httpRequest.requestUrl:"/liverty_music.rpc."
+httpRequest.requestMethod!="OPTIONS"
+NOT httpRequest.requestUrl=~"[.]ArtistService/(Search|ListSimilar)$"`
+		const callCount = (
+			resourceName: string,
+			metricName: string,
+			description: string,
+			filter: pulumi.Input<string>,
+		) =>
+			new gcp.logging.Metric(
+				resourceName,
+				{
+					project: projectId,
+					name: metricName,
+					description,
+					filter,
+					metricDescriptor: {
+						metricKind: 'DELTA',
+						valueType: 'INT64',
+						unit: '1',
+					},
+				},
+				childOpts,
+			)
+		const allCalls = callCount(
+			'log-metric-fan-api-calls',
+			'fan_api_calls',
+			'Fan API calls at the load balancer, without the methods that wait for an external API.',
+			fanCalls,
+		)
+		const slowCalls = callCount(
+			'log-metric-fan-api-slow-calls',
+			'fan_api_slow_calls',
+			'The calls of fan_api_calls that took longer than 3 s.',
+			pulumi.interpolate`${fanCalls}
+httpRequest.latency>"3s"`,
+		)
+		const callsIn10Minutes = (metric: gcp.logging.Metric) =>
+			pulumi.interpolate`sum(increase(logging_googleapis_com:user_${metric.name}{monitored_resource="http_load_balancer"}[10m]))`
+
 		policy(
 			'alert-fan-api-latency',
 			'Fan API Slow Responses',
 			{
-				displayName: 'p95 latency above 3 s for 10 minutes',
+				displayName: 'p95 latency above 3 s over 10 minutes',
 				conditionPrometheusQueryLanguage: {
-					query: `histogram_quantile(0.95, sum by (le) (increase(loadbalancing_googleapis_com:https_total_latencies_bucket{monitored_resource="https_lb_rule",backend_target_name=~"${FAN_API_BACKEND}"}[5m]))) > 3000`,
-					duration: '600s',
+					// p95 is above 3 s exactly when more than 5% of the calls took
+					// longer than 3 s. The second clause keeps one slow call among
+					// a handful from paging.
+					query: pulumi.interpolate`(${callsIn10Minutes(slowCalls)} / ${callsIn10Minutes(allCalls)} > 0.05) and (${callsIn10Minutes(allCalls)} >= 20)`,
+					duration: '0s',
 					evaluationInterval: '60s',
+					disableMetricValidation: true,
 				},
 			},
 			[
-				'The 95th percentile of the fan API response time at the load balancer has been above 3 seconds for 10 minutes.',
+				'The 95th percentile of the fan API response time at the load balancer was above 3 seconds over the last 10 minutes (with at least 20 calls). Health checks, `ArtistService/Search` and `ArtistService/ListSimilar` are not counted.',
 				'',
-				'Check Cloud SQL CPU and connections, the HPA (`kubectl -n backend get hpa`) and slow traces.',
+				'1. If `Cloud SQL Slow Statements` is open too, start there. It needs 30 minutes, so also look at the database log yourself.',
+				'2. Find the slow calls: `resource.type="http_load_balancer" AND httpRequest.requestUrl:"/liverty_music.rpc." AND httpRequest.latency>"3s"` in Logs Explorer, then their traces.',
 			],
 		)
 

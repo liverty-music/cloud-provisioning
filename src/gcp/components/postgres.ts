@@ -7,6 +7,23 @@ import { ApiService } from '../services/api.js'
 
 export type PostgresAvailabilityType = 'ZONAL' | 'REGIONAL'
 
+/**
+ * Share of its CPU each shared-core tier can use without end: "An f1-micro VM
+ * instance sustains a single vCPU for up to 20% of CPU time. A g1-small VM
+ * instance sustains a single vCPU for up to 50% of CPU time"
+ * (https://cloud.google.com/compute/docs/general-purpose-machines). The
+ * `Cloud SQL CPU High` alert opens above it, so it moves with the tier.
+ */
+const SUSTAINED_CPU_SHARE = {
+	'db-f1-micro': 0.2,
+	'db-g1-small': 0.5,
+} as const
+
+/** Machine type of the instance, in every environment. */
+export const POSTGRES_TIER: keyof typeof SUSTAINED_CPU_SHARE = 'db-f1-micro'
+
+export const POSTGRES_SUSTAINED_CPU_SHARE = SUSTAINED_CPU_SHARE[POSTGRES_TIER]
+
 export interface PostgresComponentArgs {
 	project: gcp.organizations.Project
 	region: pulumi.Input<string>
@@ -303,7 +320,7 @@ export class PostgresComponent extends pulumi.ComponentResource {
 				databaseVersion: 'POSTGRES_18',
 				deletionProtection: true,
 				settings: {
-					tier: 'db-f1-micro', // Small Start (Shared CPU)
+					tier: POSTGRES_TIER, // Small Start (Shared CPU)
 					edition: 'ENTERPRISE', // Standard Edition
 					availabilityType,
 					activationPolicy: workloadEnabled ? 'ALWAYS' : 'NEVER',

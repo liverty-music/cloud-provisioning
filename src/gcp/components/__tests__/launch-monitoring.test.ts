@@ -186,18 +186,57 @@ describe('fan API at the load balancer', () => {
 	})
 
 	// @spec components/infrastructure/fan/api/server/availability "Responses slow down"
-	it('alerts when p95 latency stays above 3 s for 10 minutes', () => {
+	it('alerts when p95 latency is above 3 s over 10 minutes', () => {
 		const promql = condition(
 			'alert-fan-api-latency',
 		).conditionPrometheusQueryLanguage
-		expect(promql.query).toContain('histogram_quantile(0.95')
-		expect(promql.query).toContain('> 3000')
-		expect(promql.duration).toBe('600s')
+		const calls = (metric: string) =>
+			`sum(increase(logging_googleapis_com:user_${metric}{monitored_resource="http_load_balancer"}[10m]))`
+		expect(promql.query).toBe(
+			`(${calls('fan_api_slow_calls')} / ${calls('fan_api_calls')} > 0.05) and (${calls('fan_api_calls')} >= 20)`,
+		)
+		expect(promql.duration).toBe('0s')
+		const all = inputs('log-metric-fan-api-calls').filter
+		expect(inputs('log-metric-fan-api-slow-calls').filter).toBe(
+			`${all}\nhttpRequest.latency>"3s"`,
+		)
+	})
+
+	it('measures the calls fans make, not health checks or external lookups', () => {
+		const { filter } = inputs('log-metric-fan-api-calls')
+		const path = /requestUrl:"([^"]+)"/.exec(filter)?.[1] ?? 'missing'
+		const excluded = new RegExp(
+			/NOT httpRequest\.requestUrl=~"([^"]+)"/.exec(filter)?.[1] ??
+				'missing',
+		)
+		const measured = (url: string) =>
+			url.includes(path) && !excluded.test(url)
+		const api = 'https://api.liverty-music.app'
+		expect(
+			measured(
+				`${api}/liverty_music.rpc.concert.v1.ConcertService/ListFollowed`,
+			),
+		).toBe(true)
+		expect(
+			measured(
+				`${api}/liverty_music.rpc.artist.v1.ArtistService/ListTop`,
+			),
+		).toBe(true)
+		expect(measured(`${api}/grpc.health.v1.Health/Check`)).toBe(false)
+		expect(
+			measured(`${api}/liverty_music.rpc.artist.v1.ArtistService/Search`),
+		).toBe(false)
+		expect(
+			measured(
+				`${api}/liverty_music.rpc.artist.v1.ArtistService/ListSimilar`,
+			),
+		).toBe(false)
+		expect(filter).toContain('httpRequest.requestMethod!="OPTIONS"')
 	})
 
 	it('selects the live fan API backend, not the candidate or webhook one', () => {
 		const { query } = condition(
-			'alert-fan-api-latency',
+			'alert-fan-api-5xx-ratio',
 		).conditionPrometheusQueryLanguage
 		const pattern = new RegExp(
 			`^${/backend_target_name=~"([^"]+)"/.exec(query)?.[1]}$`,
@@ -263,7 +302,8 @@ describe('backend workloads', () => {
 
 describe('platform limits', () => {
 	it.each([
-		['alert-cloudsql-cpu', 'database/cpu/utilization', 0.8, '900s'],
+		// The sustained share of the db-f1-micro tier.
+		['alert-cloudsql-cpu', 'database/cpu/utilization', 0.2, '1800s'],
 		['alert-cloudsql-memory', 'database/memory/components', 85, '900s'],
 		['alert-cloudsql-disk', 'database/disk/utilization', 0.8, '0s'],
 	])('%s', (name, metric, value, duration) => {
@@ -275,6 +315,21 @@ describe('platform limits', () => {
 		expect(threshold.comparison).toBe('COMPARISON_GT')
 		expect(threshold.thresholdValue).toBe(value)
 		expect(threshold.duration).toBe(duration)
+	})
+
+	it('alerts when statements over 1 s keep coming for 30 minutes', () => {
+		const { filter } = inputs('log-metric-cloudsql-slow-statements')
+		expect(filter).toContain(
+			'resource.labels.database_id="liverty-music-prod:postgres-osaka"',
+		)
+		expect(filter).toContain('textPayload:"LOG:  duration: "')
+		const promql = condition(
+			'alert-cloudsql-slow-statements',
+		).conditionPrometheusQueryLanguage
+		expect(promql.query).toBe(
+			'sum(increase(logging_googleapis_com:user_cloudsql_slow_statements{monitored_resource="cloudsql_database"}[15m])) > 3',
+		)
+		expect(promql.duration).toBe('1800s')
 	})
 
 	it('alerts above 750 search queries in 24 hours', () => {
