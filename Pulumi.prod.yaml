@@ -20,4 +20,4 @@ config:
   # Stripe creates it with the account, so the program adopts it by id; switching
   # accounts means setting the new account's id here
   # (docs/runbooks/stripe-livemode-cutover.md).
-  liverty-music:stripeDefaultPaymentMethodConfigurationId: pmc_1UAmcVLhlskSSXfLkkiIvayM
+  liverty-music:stripeDefaultPaymentMethodConfigurationId: pmc_1UBAeNBUTW8xppf7ZMJQw1lS
