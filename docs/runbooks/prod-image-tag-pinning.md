@@ -32,7 +32,7 @@ manual pin-bump PR. The chain is:
 ```
 GH Release (backend/frontend)
   → release workflow retags dev-AR digest → prod AR (:vX.Y.Z + :<sha>)
-    (backend: 5 images; frontend: 3 web bundles — all retagged from one Release)
+    (backend: every image of its build matrix; frontend: 4 web bundles — all retagged from one Release)
   → release workflow emits ONE repository_dispatch (bump-prod-pin) → cloud-provisioning
     (backend: component=backend; frontend: component=frontend — one dispatch per
      release, covering ALL of that component's images)
@@ -43,10 +43,11 @@ GH Release (backend/frontend)
   → ArgoCD auto-syncs the prod overlay → Pods roll
 ```
 
-Each Release emits **exactly one** dispatch. A backend Release pins its four
-images (`api`, `consumer`, `concert-discovery`, `artist-image-sync`) in one
-atomic commit; a frontend Release pins its three web bundles (`fan-web`,
-`admin-console-web`, `organizer-console-web`) in one atomic commit. See "Frontend: one dispatch, three bundles" below for why the frontend
+Each Release emits **exactly one** dispatch. A backend Release pins all of its
+images (the `IMAGES` list of `backend` in `bump-prod-pin.yml`, which is the
+list to keep current) in one atomic commit; a frontend Release pins its four web
+bundles (`fan-web`, `admin-console-web`, `organizer-console-web`,
+`reception-web`) in one atomic commit. See "Frontend: one dispatch, four bundles" below for why the frontend
 side is a single dispatch (it replaced a broken three-dispatch fan-out).
 
 ### 1. Build + publish prod image (in `liverty-music/backend` or `liverty-music/frontend`)
@@ -55,18 +56,18 @@ side is a single dispatch (it replaced a broken three-dispatch fan-out).
 2. From the GitHub UI: **Releases → Draft a new release → Tag = `v1.0.1`** (next patch) → Publish.
 3. The release workflow (`deploy.yml` for backend, `push-image.yaml` for frontend) fires on `release: published`:
    - Authenticates to prod via Workload Identity Federation (`github-actions@liverty-music-prod.iam`).
-   - Retags the dev-AR digest for `github.sha` into prod AR under `:v1.0.1` and `:<commit-sha>` (`crane copy`, no rebuild). Backend retags its 5-image matrix; frontend retags its three bundles (`fan-web`, `admin-console-web`, `organizer-console-web`) in three parallel jobs.
-   - On retag success, the `dispatch-prod-pin` job emits a **single** `repository_dispatch` (`event_type: bump-prod-pin`, `client_payload: { component, tag, sha }`) to `cloud-provisioning` via a short-lived GitHub App token. The frontend `component` is always `"frontend"` — one dispatch covering all three bundles.
-   - **All-or-nothing gate**: the frontend `dispatch-prod-pin` job `needs: [build-and-push, build-and-push-admin, build-and-push-organizer]` with **no `always()`**, so the default needs-success gate suppresses the dispatch unless all three bundle retags succeed — an incomplete frontend release is never partially pinned. The backend `deploy.yml` dispatch is likewise gated on **all 5** matrix entries succeeding (`needs.build-and-push.result == 'success'` with `fail-fast: false`), so a partial retag never bumps the pin.
+   - Retags the dev-AR digest for `github.sha` into prod AR under `:v1.0.1` and `:<commit-sha>` (`crane copy`, no rebuild). Backend retags every image of its build matrix; frontend retags its four bundles (`fan-web`, `admin-console-web`, `organizer-console-web`, `reception-web`) in four parallel jobs.
+   - On retag success, the `dispatch-prod-pin` job emits a **single** `repository_dispatch` (`event_type: bump-prod-pin`, `client_payload: { component, tag, sha }`) to `cloud-provisioning` via a short-lived GitHub App token. The frontend `component` is always `"frontend"` — one dispatch covering all four bundles.
+   - **All-or-nothing gate**: the frontend `dispatch-prod-pin` job `needs: [build-and-push, build-and-push-admin, build-and-push-organizer, build-and-push-reception]` with **no `always()`**, so the default needs-success gate suppresses the dispatch unless all four bundle retags succeed — an incomplete frontend release is never partially pinned. The backend `deploy.yml` dispatch is likewise gated on **all** matrix entries succeeding (`needs.build-and-push.result == 'success'` with `fail-fast: false`), so a partial retag never bumps the pin.
 
 ### 2. Automated pin-bump (no manual action)
 
 `bump-prod-pin.yml` in `cloud-provisioning` receives the dispatch and, for the named component:
 
 1. Validates the payload (`component ∈ {backend, frontend}`; `tag` matches `^v[0-9]+\.[0-9]+\.[0-9]+$`) and maps it to the set of image entries it pins:
-   - `backend` → `api consumer concert-discovery artist-image-sync` (4 images), bumps the version label.
-   - `frontend` → `fan-web admin-console-web organizer-console-web` (all three bundles), bumps the version label (sourced from fan-web) and the `fan-web-configmap.yaml` `releaseVersion`.
-2. **Provenance gate** — `crane manifest` every prod-AR image at `:tag` (4 for backend, 3 for frontend). A missing image **aborts before any edit** (fail-closed), rejecting bogus/stale tags and the silent-downgrade path.
+   - `backend` → the images of its `IMAGES` list, bumps the version label.
+   - `frontend` → `fan-web admin-console-web organizer-console-web reception-web` (all four bundles), bumps the version label (sourced from fan-web) and the `fan-web-configmap.yaml` `releaseVersion`.
+2. **Provenance gate** — `crane manifest` every prod-AR image at `:tag`. A missing image **aborts before any edit** (fail-closed), rejecting bogus/stale tags and the silent-downgrade path.
 3. **No-downgrade guard** — for each target image, compares the incoming `tag` against the current pin; a strictly-lower semver **aborts** unless `allow_rollback=true` (manual trigger only). The automated `repository_dispatch` path never sets `allow_rollback`, so it always fails closed on a backward move.
 4. Idempotency — if every target `newTag` already equals `tag`, exits 0 without committing.
 5. `yq` edit — rewrites every matched `images[].newTag` + its inline `# commit <sha>` trailer and (for the label-bumping components) the `app.kubernetes.io/version` label (bare semver, no `v`) in lock-step. The two-conventions `v`-prefix gotcha is handled in code: `newTag` keeps the `v`, the label strips it. For `frontend`, it also rewrites `releaseVersion` in `fan-web-configmap.yaml` so the SPA Settings screen shows the new version after the rollout.
@@ -103,9 +104,9 @@ kubectl --context=gke_liverty-music-prod_asia-northeast2_autopilot-cluster-osaka
     -n backend get deploy,cronjob -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.spec.template.spec.containers[*].image}{"\n"}{end}'
 ```
 
-All backend images SHALL end with `:v1.0.1`. For frontend, all three bundles
-(`fan-web`, `admin-console-web`, `organizer-console-web`) SHALL end with the same
-tag after a single frontend Release — confirm all three moved in the one bump
+All backend images SHALL end with `:v1.0.1`. For frontend, all four bundles
+(`fan-web`, `admin-console-web`, `organizer-console-web`, `reception-web`) SHALL
+end with the same tag after a single frontend Release — confirm all four moved in the one bump
 commit:
 
 ```bash
@@ -116,27 +117,28 @@ kubectl --context=gke_liverty-music-prod_asia-northeast2_autopilot-cluster-osaka
 Then run the prod smoke:
 `gh workflow run push-image.yaml --repo liverty-music/frontend -f smoke_url=https://liverty-music.app`.
 
-### Frontend: one dispatch, three bundles
+### Frontend: one dispatch, four bundles
 
-A frontend Release ships three independently-served web bundles from the same
+A frontend Release ships four independently-served web bundles from the same
 tag — `fan-web` (consumer SPA, `liverty-music.app`), `admin-console-web`
-(`admin.liverty-music.app`), and `organizer-console-web`
-(`organizer.liverty-music.app`) — all in AR repo `liverty-music-prod/frontend/`,
+(`admin.liverty-music.app`), `organizer-console-web`
+(`organizer.liverty-music.app`), and `reception-web`
+(`reception.liverty-music.app`) — all in AR repo `liverty-music-prod/frontend/`,
 each with its own CI build/retag job (`build-and-push`, `build-and-push-admin`,
-`build-and-push-organizer`) and its own Deployment/Service/HTTPRoute in the
-`frontend` namespace. **All three are fully wired in prod**: all three are pinned
+`build-and-push-organizer`, `build-and-push-reception`) and its own Deployment/Service/HTTPRoute in the
+`frontend` namespace. **All four are fully wired in prod**: all four are pinned
 in `k8s/namespaces/frontend/overlays/prod/kustomization.yaml` and rolled out by
 ArgoCD.
 
 The release workflow emits **one** `repository_dispatch` with `component:
 "frontend"`; `bump-prod-pin.yml` maps that to `IMAGES="fan-web admin-console-web
-organizer-console-web"` and rewrites all three `images[].newTag`, the
+organizer-console-web reception-web"` and rewrites all four `images[].newTag`, the
 `app.kubernetes.io/version` label (sourced from fan-web), and the
 `fan-web-configmap.yaml` `releaseVersion` **in one atomic commit** (one
-`kustomize build`, one push). This mirrors how `component: "backend"` pins its
-four images in one dispatch.
+`kustomize build`, one push). This mirrors how `component: "backend"` pins all of
+its images in one dispatch.
 
-**Why one dispatch and not three (the fixed race — OpenSpec change
+**Why one dispatch and not one per bundle (the fixed race — OpenSpec change
 `batch-frontend-prod-pin-dispatch`).** The previous design emitted **three**
 dispatches (`frontend`, `frontend-admin`, `frontend-organizer`), one per bundle.
 That fan-out hit a GitHub Actions concurrency-group limitation: under the default
@@ -226,7 +228,7 @@ gh workflow run bump-prod-pin.yml --repo liverty-music/cloud-provisioning \
 ```
 
 The `component` input is a choice of `backend | frontend`. For a dropped
-**frontend** dispatch, use `component=frontend` — it re-pins all three bundles
+**frontend** dispatch, use `component=frontend` — it re-pins all four bundles
 atomically. An intentional rollback additionally needs `-f allow_rollback=true`
 (the no-downgrade guard fails closed otherwise).
 
@@ -260,9 +262,9 @@ human revert push obeys branch protection (PR + up-to-date), unlike the ci-bot
 App's bypass — so open a one-line revert PR if pushing as a human. See also the
 "Rollback to a prior version" subsection below.
 
-For a **frontend** bump, one bump commit moves all three bundle pins (+ the
+For a **frontend** bump, one bump commit moves all four bundle pins (+ the
 version label + configmap) together, so reverting that single commit rolls all
-three back in lock-step. If you only need to roll back one bundle, edit its
+four back in lock-step. If you only need to roll back one bundle, edit its
 single `newTag:` in the overlay by hand instead of reverting the whole commit.
 
 ## AR rejection behavior
@@ -426,7 +428,7 @@ If the goal was to roll back, see "Rollback" below. If the goal was to fix a bad
 ### Rollback to a prior version
 
 The prior version's tag is already in AR (immutable, locked). To roll back:
-1. Open a PR on `cloud-provisioning` flipping `newTag: v1.0.1` → `newTag: v1.0.0` (and `app.kubernetes.io/version: "1.0.1"` → `"1.0.0"`) in the affected overlay. For **backend** flip all five `newTag:` entries; for **frontend** flip all three bundle `newTag:` entries plus the `fan-web-configmap.yaml` `releaseVersion`. (Alternatively `git revert` the automated bump commit, which already carries all of these together.)
+1. Open a PR on `cloud-provisioning` flipping `newTag: v1.0.1` → `newTag: v1.0.0` (and `app.kubernetes.io/version: "1.0.1"` → `"1.0.0"`) in the affected overlay. For **backend** flip every backend `newTag:` entry; for **frontend** flip all four bundle `newTag:` entries plus the `fan-web-configmap.yaml` `releaseVersion`. (Alternatively `git revert` the automated bump commit, which already carries all of these together.)
 2. Merge. ArgoCD reconciles. Prod Pods restart pulling the locked `:v1.0.0` image bytes.
 
 No registry-side action needed. Immutable-tags has no effect on rollback because the rollback target was already published (and locked) under its own semver.
@@ -452,14 +454,14 @@ As of OpenSpec change `guarantee-dev-image-per-main-commit`, both push-path work
 
 ### Backend matrix / frontend bundle dimension (parallel jobs)
 
-The backend `deploy.yml` runs the retag inside a strategy matrix over `{api, consumer, concert-discovery, artist-image-sync, merch-discovery}` (5 images), and the frontend `push-image.yaml` runs three parallel bundle jobs (`build-and-push` → `fan-web`, `build-and-push-admin` → `admin-console-web`, `build-and-push-organizer` → `organizer-console-web`). On a release event each of the failure modes below can manifest **per matrix entry / per bundle job**. Operator-side handling:
+The backend `deploy.yml` runs the retag inside a strategy matrix with one entry per image, and the frontend `push-image.yaml` runs four parallel bundle jobs (`build-and-push` → `fan-web`, `build-and-push-admin` → `admin-console-web`, `build-and-push-organizer` → `organizer-console-web`, `build-and-push-reception` → `reception-web`). On a release event each of the failure modes below can manifest **per matrix entry / per bundle job**. Operator-side handling:
 
-- **`strategy.fail-fast: false`** is set on the backend `build-and-push` matrix, so one failing entry does NOT cancel the others. Partial success is the expected steady state when a transient failure hits a subset of the images. (The three frontend bundle jobs are independent jobs, so one failing does not cancel the others either.)
+- **`strategy.fail-fast: false`** is set on the backend `build-and-push` matrix, so one failing entry does NOT cancel the others. Partial success is the expected steady state when a transient failure hits a subset of the images. (The four frontend bundle jobs are independent jobs, so one failing does not cancel the others either.)
 - **Per-entry / per-bundle re-run**: `gh run rerun --job <job-id>` (the workflow-run UI exposes each matrix entry / bundle job ID). This re-runs ONLY the failed job; the ones that already succeeded are not re-executed and their prod-AR tags are not touched.
 - **Re-run safety**: `crane copy` to a prod-AR tag that already exists at the same digest is a **no-op** (HTTP 200, not 409 Conflict) — the AR `immutableTags: true` policy rejects tag-overwrites only when the destination digest would change. Verified empirically during the frontend rollout: the v1.0.2 cutover's PR #363 run executed `crane copy` against an already-populated prod AR and returned 200 OK because the source digest matched the existing destination digest. So a re-run of an already-succeeded job is harmless; a re-run of the failed one attempts the copy fresh.
-- **Dispatch gating (CI-enforced now)**: the release workflow's `dispatch-prod-pin` job is gated on ALL of its retag jobs succeeding — frontend `needs: [build-and-push, build-and-push-admin, build-and-push-organizer]` (no `always()`), backend on all 5 matrix entries. So a partial retag **suppresses the single dispatch entirely** rather than pinning an incomplete set; `bump-prod-pin.yml`'s provenance gate would in any case abort if any target prod-AR image were missing at `:tag`. Recover by re-running the failed retag job, then manually dispatching the bump (see "Manual recovery" above) once all images exist.
+- **Dispatch gating (CI-enforced now)**: the release workflow's `dispatch-prod-pin` job is gated on ALL of its retag jobs succeeding — frontend `needs: [build-and-push, build-and-push-admin, build-and-push-organizer, build-and-push-reception]` (no `always()`), backend on all of its matrix entries. So a partial retag **suppresses the single dispatch entirely** rather than pinning an incomplete set; `bump-prod-pin.yml`'s provenance gate would in any case abort if any target prod-AR image were missing at `:tag`. Recover by re-running the failed retag job, then manually dispatching the bump (see "Manual recovery" above) once all images exist.
 
-The three failure modes below apply to ANY individual matrix entry / bundle job, not the workflow run as a whole — substitute the job's `<image-name>` (e.g. `api`, `fan-web`, `admin-console-web`, `organizer-console-web`) in commands.
+The three failure modes below apply to ANY individual matrix entry / bundle job, not the workflow run as a whole — substitute the job's `<image-name>` (e.g. `api`, `fan-web`, `reception-web`) in commands.
 
 ### Failure: dev AR `:<sha>` does not exist
 
@@ -479,7 +481,7 @@ for this commit is still in-flight or failed — do NOT re-target an earlier com
 
 **Recovery**:
 1. Check the push-path `Deploy <repo>` run for the same commit SHA — for frontend: `gh run list --repo liverty-music/frontend --branch main --workflow push-image.yaml --limit 10`; for backend: `gh run list --repo liverty-music/backend --branch main --workflow deploy.yml --limit 10`. If it is still in-flight, wait and `gh run rerun --job <job-id>` the failed release matrix entry once it completes. **Do NOT re-target the release to an earlier commit** — main HEAD always has (or will have) an image; re-targeting is the old workaround that this change made unnecessary.
-2. If the push-path job for that SHA **failed**, fix the failure and re-run that run (push-path) so the `:<sha>` (built or inherited) lands in dev AR, then re-run the release matrix entry / bundle job. For the backend, the push path is ONE job (`build-dev-images`) that builds or inherits every image, so re-running it re-produces all of them. For the three frontend bundle jobs, only the failing job's dev `:<sha>` needs to be (re-)produced — the other jobs' tags from the original push are still resolvable.
+2. If the push-path job for that SHA **failed**, fix the failure and re-run that run (push-path) so the `:<sha>` (built or inherited) lands in dev AR, then re-run the release matrix entry / bundle job. For the backend, the push path is ONE job (`build-dev-images`) that builds or inherits every image, so re-running it re-produces all of them. For the four frontend bundle jobs, only the failing job's dev `:<sha>` needs to be (re-)produced — the other jobs' tags from the original push are still resolvable.
 3. **Broken inherit chain**: if the push-path job failed because an inherit step could not resolve its parent digest (`Cannot resolve parent dev image … :<before> after 3 attempts`), the parent push for that image genuinely failed and left a gap. (The backend no longer fails this way: `build-dev-images` resolves every parent digest before choosing inherit, and rebuilds all images when any one is missing.) By design there is **no tag fallback** (inheriting `:main`/`HEAD^1` could pin non-equivalent bytes), so the gapped commit cannot be retroactively given a correct image. Seed the chain by pushing any build-relevant change (frontend: a `src/**` / `package.json` edit; backend: any `**.go` / `go.mod` edit) to `main` — that forces a fresh build and re-establishes the chain from that commit onward. Then **re-cut the release on the new HEAD** (which now has a valid image). The originally-targeted SHA stays imageless; that is expected — releases target HEAD, and HEAD now resolves. (If the resolve failure was instead `Auth failure … (dev AR read)`, it is an IAM/transient issue, not a chain gap — see the IAM section below; do not seed.)
 4. If the dev `:<sha>` IS in AR and the digest-resolve step still failed, the IAM grant likely regressed — see "Cross-project IAM grant revoked" below.
 
@@ -507,42 +509,41 @@ for this commit is still in-flight or failed — do NOT re-target an earlier com
 - If you genuinely need to roll back, update the kustomize prod overlay's `newTag:` to the older version's tag — the older immutable tag still resolves to its original digest.
 - For a true emergency tag re-point (compromised upstream dep), use the "Genuine emergency requiring tag re-point" escape hatch above. The retag flow's recovery is identical to the rebuild flow's recovery for this failure mode.
 
-## Frontend console bundles (fan / admin / organizer)
+## Frontend bundles (fan / admin / organizer / reception)
 
-The `frontend` repo produces **three** independently-served web bundles from one
-`npm run build`, each with its own Dockerfile, CI job, image, K8s
+The `frontend` repo produces **four** independently-served web bundles, each with its own Dockerfile, CI job, image, K8s
 Deployment/Service/HTTPRoute (siblings in the `frontend` namespace), and runtime
-`/config.json`. **All three are fully wired in prod** — all three are pinned in
+`/config.json`. **All four are fully wired in prod** — all four are pinned in
 `k8s/namespaces/frontend/overlays/prod/kustomization.yaml` and rolled out by
 ArgoCD (renamed to `<audience>-console-web` naming by OpenSpec change
 `unify-workload-naming`).
 
-| | Fan SPA (consumer) | Admin console | Organizer console |
-|---|---|---|---|
-| Image | `frontend/fan-web` | `frontend/admin-console-web` | `frontend/organizer-console-web` |
-| Build | `Dockerfile` (serves `index.html`, SW, manifest) | `Dockerfile.admin` (serves `admin.html`) | `Dockerfile.organizer` (serves `organizer.html`) |
-| Frontend CI job | `build-and-push` | `build-and-push-admin` | `build-and-push-organizer` |
-| Hostname | `liverty-music.app` / `dev.liverty-music.app` | `admin.liverty-music.app` | `organizer.liverty-music.app` |
-| Runtime config | `fan-web-configmap.yaml` | `admin-console-web-configmap.yaml` | `organizer-console-web-configmap.yaml` |
+| | Fan SPA (consumer) | Admin console | Organizer console | Reception |
+|---|---|---|---|---|
+| Image | `frontend/fan-web` | `frontend/admin-console-web` | `frontend/organizer-console-web` | `frontend/reception-web` |
+| Build | `Dockerfile` (serves `index.html`, SW, manifest) | `Dockerfile.admin` (serves `admin.html`) | `Dockerfile.organizer` (serves `organizer.html`) | `Dockerfile.reception` (serves `reception.html`) |
+| Frontend CI job | `build-and-push` | `build-and-push-admin` | `build-and-push-organizer` | `build-and-push-reception` |
+| Hostname | `liverty-music.app` / `dev.liverty-music.app` | `admin.liverty-music.app` | `organizer.liverty-music.app` | `reception.liverty-music.app` |
+| Runtime config | `fan-web-configmap.yaml` | `admin-console-web-configmap.yaml` | `organizer-console-web-configmap.yaml` | `reception-web-configmap.yaml` |
 
-All three share AR repo `liverty-music-prod/frontend/`. The admin and organizer
-consoles are **prod-only** (no dev environment runs them); dev auto-rollout via
+All four share AR repo `liverty-music-prod/frontend/`. The admin console, the
+organizer console and the reception app are **prod-only** (no dev environment runs them); dev auto-rollout via
 ArgoCD Image Updater applies to the fan bundle.
 
-**One Release pins all three.** These bundles do NOT release on independent
-cadences at the pin layer: a single frontend GH Release retags all three into
+**One Release pins all four.** These bundles do NOT release on independent
+cadences at the pin layer: a single frontend GH Release retags all four into
 prod AR and emits **one** `repository_dispatch` (`component: "frontend"`), and
-`bump-prod-pin.yml` rewrites all three `newTag:` entries + the version label
+`bump-prod-pin.yml` rewrites all four `newTag:` entries + the version label
 (sourced from fan-web) + the fan-web `releaseVersion` **in one atomic commit**.
-See "Frontend: one dispatch, three bundles" above for the full mechanism and the
+See "Frontend: one dispatch, four bundles" above for the full mechanism and the
 concurrency-race history (`batch-frontend-prod-pin-dispatch`) that made batching
 mandatory. The former per-console `frontend-admin` / `frontend-organizer`
 component values have been removed (task 4.4); `bump-prod-pin.yml` now accepts
 only `backend` and `frontend`.
 
-Structurally, each console's prod release is identical to the fan bundle's: GH
+Structurally, each other bundle's prod release is identical to the fan bundle's: GH
 Release → retag each bundle's dev-AR digest to prod AR → single
-`repository_dispatch` (`component: frontend`) → `bump-prod-pin.yml` pins all three
+`repository_dispatch` (`component: frontend`) → `bump-prod-pin.yml` pins all four
 → ArgoCD auto-syncs each Deployment. A bundle whose bytes did not change still
 gets re-pinned to the new tag (its dev image was inherited byte-identically), so
 its Pods roll but serve the same content.
