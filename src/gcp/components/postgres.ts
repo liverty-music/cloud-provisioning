@@ -233,12 +233,10 @@ export class PostgresComponent extends pulumi.ComponentResource {
 		//   workflow-worker            5     one pool shared by the workflows and DBOS (DBOS's minimum)
 		//   fan-api                    3     the fan API; its DBOS client keeps 1 for LISTEN
 		//   fan-api-candidate          2     the preview lane; it keeps 1 for LISTEN
-		//   event-consumer             2     the NATS consumer
 		//   admin-console-api          2     the DBOS client keeps 1 for LISTEN
 		//   organizer-console-api      1
 		//   reception-api              1
-		//   series-image-consumer      1
-		//   always on                 21
+		//   always on                 18
 		//   CronJobs (UTC): sales-reminders (2) every 15 minutes; official-page-check
 		//   (2) at 08:00; concert-discovery (2) at 09:00; artist-image-sync (1) at 10:00; artist-hero-mirror (1) at
 		//   10:30; sales-phase-discovery (1) at 12:00; official-site-refresh (1) and venue-coordinates-refresh (1)
@@ -246,27 +244,26 @@ export class PostgresComponent extends pulumi.ComponentResource {
 		//   18:00, which runs about 65 minutes and so is still running when the
 		//   two 19:00 jobs start.
 		//   At the ceilings the worst overlap is 5 (sales-reminders with the
-		//   import and the two 19:00 jobs), so 26 of 37. A run that lasts past
+		//   import and the two 19:00 jobs), so 23 of 37. A run that lasts past
 		//   20:00 (activeDeadlineSeconds allows four hours) also meets
-		//   artist-refresh; that is one more connection (27 of 37).
+		//   artist-refresh; that is one more connection (24 of 37).
 		//
 		// What exhausts the slots is a release, not the steady state. 7 days to
 		// 2026-11-25 averaged 12 connections for the application database and 4
 		// for Zitadel (hourly maxima 18 and 8, not necessarily in the same hour),
 		// and the pools are close to what the workloads use (peak active
-		// connections: API Pods 2, event-consumer 2, workflow-worker 5, CronJobs
-		// 1), so there is little to trim. But a backend release rolls every
-		// workload at once, and an old Pod keeps its pool until it exits (a 120 s
-		// preStop, then the shutdown) while the new Pod opens its own, so each
-		// rolled workload holds two pools for two to three minutes. On
-		// 2026-11-25 that failed 37 fan-api requests. A strategy of `maxSurge: 0`
-		// does not change this: the replacement starts as soon as the old Pod
-		// begins to terminate.
+		// connections: API Pods 2, workflow-worker 5, CronJobs 1), so there is little
+		// to trim. But a backend release rolls every workload at once, and an old Pod
+		// keeps its pool until it exits (a 120 s preStop, then the shutdown) while the
+		// new Pod opens its own, so each rolled workload holds two pools for two to
+		// three minutes. On 2026-11-25 that failed 37 fan-api requests. A strategy of
+		// `maxSurge: 0` does not change this: the replacement starts as soon as the
+		// old Pod begins to terminate.
 		//
 		// So the peak of a release is not bounded by the table. At the ceilings
-		// it could reach twice the 21 always on (42, above the 37) if everything
-		// rolled together; it holds only because pools open lazily and the rollouts
-		// do not line up.
+		// it could reach twice the 18 always on (36 of the 37) if everything rolled
+		// together, and a CronJob running at that time would go above the 37; it
+		// holds because pools open lazily and the rollouts do not line up.
 		// Zitadel exports no pool metrics, so its 4 is judged from the connection
 		// count alone (hourly mean 4.1, which includes idle connections): if
 		// login slows, raise it to 5 first.

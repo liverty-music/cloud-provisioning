@@ -5,11 +5,9 @@ kind: Kustomization
 # state. Resource sizing + spot label match dev exactly (design D2 / spec
 # Requirement 3).
 #
-# Purpose: KEDA (operator, metrics apiserver, admission webhooks — 3 Pods)
-# scales `series-image-consumer` between 0 and 1 replicas on its JetStream backlog and
-# drives the `event-consumer` ScaledObject. Removing it would make
-# series-image-consumer (100m / 256Mi) run around the clock, which costs more than
-# the three KEDA Pods.
+# Nothing is scaled by KEDA any more: its two ScaledObjects went away with the
+# NATS consumers. OpenSpec change deliver-events-through-dbos (task 8.2) removes
+# KEDA itself.
 
 namespace: keda
 

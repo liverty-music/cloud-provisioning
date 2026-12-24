@@ -24,7 +24,7 @@ function containers() {
 
 describe('preStop hooks', () => {
 	// An `exec` hook runs a program of the image. The distroless images have no
-	// `sleep`, so the hook failed on every stop of identity and event-consumer
+	// `sleep`, so the hook failed on every stop of the workloads that had one
 	// and the process got SIGTERM without the wait. The kubelet itself runs the
 	// `sleep` action, whatever the image holds.
 	it('no hook runs a program to wait', () => {
