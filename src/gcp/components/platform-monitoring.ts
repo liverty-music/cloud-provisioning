@@ -1,6 +1,8 @@
 import * as gcp from '@pulumi/gcp'
 import * as pulumi from '@pulumi/pulumi'
 
+import { POSTGRES_SUSTAINED_CPU_SHARE } from './postgres.js'
+
 export interface PlatformMonitoringArgs {
 	projectId: pulumi.Input<string>
 	notificationChannels: pulumi.Input<string>[]
@@ -93,14 +95,22 @@ resource.labels.namespace_name="backend"`
 				doc,
 			)
 
+		// A shared-core instance is held at its sustained share, so its CPU use
+		// hardly passes it and says little about how slow the database is: in
+		// the 11 hours from 2026-12-23 18:23 UTC when requests timed out, the
+		// 30-minute mean stayed between 0.16 and 0.20, a range normal days reach
+		// too. This alert therefore tells only that the tier is used up (it
+		// would have opened during the load of 2026-12-03 and at no other time
+		// in the 30 days to 2026-12-24). `Cloud SQL Slow Statements` below is
+		// the one that notices a slow database.
 		database(
 			'alert-cloudsql-cpu',
 			'Cloud SQL CPU High',
 			'metric.type="cloudsql.googleapis.com/database/cpu/utilization"',
-			0.8,
-			'900s',
+			POSTGRES_SUSTAINED_CPU_SHARE,
+			'1800s',
 			[
-				'`postgres-osaka` has used more than 80% of its CPU for 15 minutes. It is a shared-core instance: sustained load slows every request.',
+				`\`postgres-osaka\` has used more than ${POSTGRES_SUSTAINED_CPU_SHARE * 100}% of its CPU for 30 minutes, the share its shared-core tier can sustain. It has nothing left: more load makes every request slower.`,
 				'',
 				'Look at Query Insights for the expensive queries; the next tier is the other lever (`src/gcp/components/postgres.ts`).',
 			],
@@ -127,6 +137,57 @@ resource.labels.namespace_name="backend"`
 				'The disk of `postgres-osaka` is more than 80% full. A full disk stops all writes.',
 				'',
 				'Check what grew, and raise the disk size or turn on automatic storage increase.',
+			],
+		)
+
+		// PostgreSQL logs every statement that took over 1 s
+		// (`log_min_duration_statement` in postgres.ts). All users count,
+		// Cloud SQL's own `cloudsqladmin` too: its small periodic statements are
+		// fast on a healthy day, so they show a slow database even while nobody
+		// uses the app.
+		const slowStatements = new gcp.logging.Metric(
+			'log-metric-cloudsql-slow-statements',
+			{
+				project: projectId,
+				name: 'cloudsql_slow_statements',
+				description:
+					'Statements on postgres-osaka that took longer than log_min_duration_statement (1 s).',
+				filter: pulumi.interpolate`resource.type="cloudsql_database"
+resource.labels.database_id="${projectId}:postgres-osaka"
+log_id("cloudsql.googleapis.com/postgres.log")
+textPayload:"LOG:  duration: "`,
+				metricDescriptor: {
+					metricKind: 'DELTA',
+					valueType: 'INT64',
+					unit: '1',
+				},
+			},
+			childOpts,
+		)
+		// The threshold comes from the log of 2026-11-24 to 2026-12-24. Most
+		// days have fewer than 10 slow statements. The slow night of 2026-12-23
+		// had 30 to 120 an hour, and this condition would have opened once, 73
+		// minutes after it began. The 30 minutes leave out a stall that passes
+		// by itself: 39 statements within one minute on 2026-12-13.
+		policy(
+			'alert-cloudsql-slow-statements',
+			'Cloud SQL Slow Statements',
+			{
+				displayName:
+					'More than 3 statements over 1 s in every 15 minutes, for 30 minutes',
+				conditionPrometheusQueryLanguage: {
+					query: pulumi.interpolate`sum(increase(logging_googleapis_com:user_${slowStatements.name}{monitored_resource="cloudsql_database"}[15m])) > 3`,
+					duration: '1800s',
+					evaluationInterval: '60s',
+					disableMetricValidation: true,
+				},
+			},
+			[
+				'Statements on `postgres-osaka` have kept taking longer than 1 second for 30 minutes. The database is slow for everything that uses it: the backend, Zitadel (sign-in) and the workflows.',
+				'',
+				'1. Read the statements: `resource.type="cloudsql_database" AND textPayload:"LOG:  duration: "` in Logs Explorer. `user=` names the workload. When `cloudsqladmin` is among them, the instance itself is short of CPU, not one query.',
+				'2. Compare the start with the last backend release and the CronJobs. A release that polls the database more often slows it without raising its CPU use.',
+				'3. Look at Query Insights for the queries with the highest total time.',
 			],
 		)
 
