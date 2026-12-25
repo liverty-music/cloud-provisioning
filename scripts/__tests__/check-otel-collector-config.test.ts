@@ -32,8 +32,8 @@ describe('findCollectorSetup', () => {
 	it('returns undefined for an overlay without the collector', () => {
 		const docs = parseManifests(`
 kind: Deployment
-metadata: {name: nats}
-spec: {template: {spec: {containers: [{name: nats, image: nats:2}]}}}
+metadata: {name: fan-api}
+spec: {template: {spec: {containers: [{name: fan-api, image: fan-api:v1}]}}}
 `)
 		expect(findCollectorSetup(docs)).toBeUndefined()
 	})

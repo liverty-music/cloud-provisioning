@@ -13,9 +13,10 @@
 # 50m / 52Mi Autopilot minimum; a named or namespace-default class with
 # podFamily rules raises it to 0.5 vCPU / 0.5 GiB (seen in the V1 check).
 #
-# Stateful workloads must not use it: NATS keeps an explicit
+# A stateful workload must not use it: give it an explicit
 # `cloud.google.com/gke-spot: "true"` nodeSelector, which selects the built-in
-# `autopilot-spot` class and so never sees active migration (D2).
+# `autopilot-spot` class and so never sees active migration (D2). No workload
+# has a volume today.
 #
 # Only Pods created after this class exists are affected.
 apiVersion: cloud.google.com/v1

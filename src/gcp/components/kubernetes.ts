@@ -69,11 +69,6 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 	 *  workflows; exposed so ObjectStorageComponent can grant it bucket-scoped
 	 *  storage.objectAdmin and Postgres can create its IAM SQL user. */
 	public readonly workflowWorkerServiceAccountEmail: pulumi.Output<string>
-	/** Series Image Consumer GCP SA email — the long-running KEDA-scaled
-	 *  consumer that reads uploaded originals and writes processed variants;
-	 *  exposed so ObjectStorageComponent can grant it bucket-scoped
-	 *  storage.objectAdmin and Postgres can create its IAM SQL user. */
-	public readonly seriesImageConsumerServiceAccountEmail: pulumi.Output<string>
 	/** Artist Hero Mirror GCP SA email — the daily CronJob that copies each
 	 *  artist's background image into the served bucket; exposed so
 	 *  ObjectStorageComponent can grant it bucket-scoped storage.objectAdmin on
@@ -152,8 +147,7 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 		)
 
 		// Grant permission to pull from Artifact Registries
-		// Registry order: [backend, frontend] — the series-image-consumer image
-		// shares the backend repo (there is no dedicated registry for it).
+		// Registry order: [backend, frontend].
 		const registryNames = ['backend', 'frontend']
 		for (const [index, registry] of artifactRegistries.entries()) {
 			iamSvc.bindArtifactRegistryReader(
@@ -452,62 +446,11 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 			this,
 		)
 
-		// 2d. Series Image Consumer Service Account (series-image-consumer)
-		// The long-running KEDA-scaled consumer (Deployment + ScaledObject,
-		// scale-to-zero) that consumes `SERIES_IMAGE.uploaded` events, reads the
-		// uploaded original from the PRIVATE internal bucket, transcodes it with
-		// libvips, writes processed variants to the served bucket, and switches
-		// the series cover in Cloud SQL. Role set: AR readers, operational
-		// project roles plus Cloud SQL Client / InstanceUser (its own
-		// series-image-consumer@<project>.iam DB user is created in
-		// postgres.ts), and the Workload Identity binding for
-		// ns/backend/sa/series-image-consumer. Bucket access is granted
-		// bucket-scoped in ObjectStorageComponent (no project-level storage
-		// role). K8s SA name == GCP SA id == `series-image-consumer`.
-		const seriesImageConsumer = 'series-image-consumer'
-		const seriesImageConsumerSa = iamSvc.createServiceAccount(
-			`liverty-music-${seriesImageConsumer}`,
-			seriesImageConsumer,
-			'Liverty Music Series Image Consumer Service Account',
-			'Long-running KEDA-scaled series image consumer; reads uploaded originals, writes processed variants, and switches the series cover in Cloud SQL',
-			this,
-		)
-		this.seriesImageConsumerServiceAccountEmail =
-			seriesImageConsumerSa.email
-		for (const [index, registry] of artifactRegistries.entries()) {
-			iamSvc.bindArtifactRegistryReader(
-				`${registryNames[index]}-${seriesImageConsumer}`,
-				seriesImageConsumerSa.email,
-				registry,
-				region,
-				this,
-			)
-		}
-		iamSvc.bindProjectRoles(
-			[
-				Roles.Logging.LogWriter,
-				Roles.Monitoring.MetricWriter,
-				Roles.CloudTrace.Agent,
-				Roles.CloudSql.Client,
-				Roles.CloudSql.InstanceUser,
-				Roles.ServiceUsage.ServiceUsageConsumer,
-			],
-			seriesImageConsumer,
-			seriesImageConsumerSa.email,
-			this,
-		)
-		iamSvc.bindKubernetesSaUser(
-			seriesImageConsumer,
-			seriesImageConsumerSa,
-			namespace,
-			this,
-		)
-
-		// 2e. Artist Hero Mirror Service Account (artist-hero-mirror)
+		// 2d. Artist Hero Mirror Service Account (artist-hero-mirror)
 		// The daily CronJob that downloads each artist's best background from
 		// fanart.tv, renders four WebP widths and writes them to the SERVED
 		// bucket, then records the image id on the artist in Cloud SQL. Same
-		// role set as the series image consumer (AR readers, operational
+		// role set as the other workloads (AR readers, operational
 		// project roles, Cloud SQL Client / InstanceUser with its own
 		// artist-hero-mirror@<project>.iam DB user created in postgres.ts, and
 		// the Workload Identity binding for ns/backend/sa/artist-hero-mirror).
@@ -942,7 +885,7 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 						enablePrivateEndpoint: false,
 					},
 					// Logging: include `WORKLOADS` so log-based AlertPolicies
-					// (e.g., `alert-error-log-server`, `alert-poison-queue-message`,
+					// (e.g., `alert-error-log-fan-api`,
 					// `alert-atlas-migration-failure`, `alert-backend-jwt-zitadel-errors`)
 					// can actually fire — they read from Cloud Logging, which
 					// only ingests workload pod stdout when this component is
@@ -997,7 +940,7 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 						// pd-standard is the cheapest available type for this
 						// machine series. 30 GB is GKE's recommended minimum and
 						// comfortably fits the cluster's image cache (Zitadel +
-						// cloud-sql-proxy + backend + frontend + ArgoCD + KEDA +
+						// cloud-sql-proxy + backend + frontend + ArgoCD +
 						// Atlas + ESO + Reloader + OTel) without triggering
 						// DiskPressure evictions.
 						diskSizeGb: 30,

@@ -79,8 +79,6 @@ pull request:
 
 - `k8s/namespaces/frontend/overlays/{prod,dev}/fan-web-configmap.yaml`
   (`posthogProjectKey`)
-- `k8s/namespaces/backend/overlays/{prod,dev}/event-consumer/configmap.env`
-  (`POSTHOG_PROJECT_API_KEY`)
 - `k8s/namespaces/backend/overlays/{prod,dev}/workflow-worker/configmap.env`
   (`POSTHOG_PROJECT_API_KEY`)
 - `k8s/namespaces/backend/overlays/{prod,dev}/cronjob/sales-phase-discovery/configmap.env`

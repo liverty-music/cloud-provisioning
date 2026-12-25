@@ -330,7 +330,7 @@ Add `.github/workflows/claude.yml` to each repository. See the `backend` reposit
 
 ## Monitoring (Slack Alert Notifications)
 
-Cloud Monitoring log-based alert policies detect ERROR-level logs from backend workloads (server, consumer, concert-discovery) and send notifications to Slack.
+Cloud Monitoring log-based alert policies detect ERROR-level logs from every backend workload and send notifications to Slack.
 
 > **Note**: Slack Notification Channels cannot be created via Pulumi/Terraform due to a GCP API limitation that requires an OAuth flow with Slack through the GCP Console. The channel must be created manually, then its resource name is passed to Pulumi for alert policy configuration.
 
@@ -391,7 +391,7 @@ pulumi up
 ```
 
 This creates:
-- 3 Log-Based Alert Policies (one per workload: server, consumer, concert-discovery)
+- One log-based alert policy for each backend workload (the list is `workloads` in `src/gcp/components/monitoring.ts`)
 - Error Reporting API enablement
 
 The Slack Notification Channel is referenced (not created) by Pulumi.

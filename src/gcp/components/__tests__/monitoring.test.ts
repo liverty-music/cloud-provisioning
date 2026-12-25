@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs'
+
 import * as pulumi from '@pulumi/pulumi'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -142,6 +144,101 @@ describe('Container Crash Loop alert', () => {
 				'resource.label.container_name',
 			],
 		})
+	})
+})
+
+describe('alerts on deliveries', () => {
+	it('fires when a delivery has been held up for more than 10 minutes', async () => {
+		const policy = await policyOf('alert-announcement-undelivered')
+		const condition = (policy.conditions as ThresholdCondition[])[0]
+			.conditionThreshold
+
+		expect(condition.filter).toContain(
+			'metric.type="workload.googleapis.com/event_delivery.oldest_undelivered_age_seconds"',
+		)
+		expect(condition).toMatchObject({
+			comparison: 'COMPARISON_GT',
+			thresholdValue: 600,
+			duration: '0s',
+		})
+	})
+
+	// The query covers every Pod together: the gauge has one series per Pod, and
+	// the series of the old Pod ends at every rollout.
+	// @spec components/infrastructure/backend/process/event-delivery "Workflow worker stopped"
+	it('fires when no worker has reported for 10 minutes', async () => {
+		const policy = await policyOf('alert-workflow-worker-not-reporting')
+
+		expect(policy.notificationChannels).toEqual([
+			'projects/liverty-music-prod/notificationChannels/123',
+		])
+		expect(policy.conditions).toMatchObject([
+			{
+				conditionPrometheusQueryLanguage: {
+					query: 'absent_over_time(workload_googleapis_com:event_delivery_oldest_undelivered_age_seconds{monitored_resource="generic_task"}[10m])',
+					duration: '0s',
+				},
+			},
+		])
+	})
+})
+
+describe('PromQL alerts', () => {
+	// The Monitoring API answers 400 to a policy that has a PromQL condition and
+	// another one, and a preview does not show it: it failed the production
+	// update of 2026-12-25.
+	it('has no other condition in a policy with a PromQL condition', async () => {
+		await policyOf('alert-workflow-needs-admin')
+		const promql = [...alertPolicies.entries()].filter(([, policy]) =>
+			(policy.conditions as Array<Record<string, unknown>>).some(
+				(condition) => condition.conditionPrometheusQueryLanguage,
+			),
+		)
+
+		expect(promql.length).toBeGreaterThan(0)
+		expect(
+			promql
+				.filter(
+					([, policy]) => (policy.conditions as unknown[]).length > 1,
+				)
+				.map(([name]) => name),
+		).toEqual([])
+	})
+})
+
+describe('alerts of workloads', () => {
+	// Every workload in the list exists: an alert on a removed one never fires.
+	it('declares no error alert for a workload that has no manifest', async () => {
+		await policyOf('alert-error-log-fan-api')
+		const names = [...alertPolicies.keys()]
+			.filter((name) => name.startsWith('alert-error-log-'))
+			.map((name) => name.replace('alert-error-log-', ''))
+		const base = 'k8s/namespaces/backend/base'
+		const manifests = [
+			...readdirSync(base),
+			...readdirSync(`${base}/cronjob`),
+		]
+
+		expect(names.length).toBeGreaterThan(0)
+		expect(names.filter((name) => !manifests.includes(name))).toEqual([])
+	})
+})
+
+describe('ERROR-log alerts', () => {
+	// The backend writes at WARNING what DBOS logs when a worker stops, so an
+	// ERROR entry of the queue reader is a failure and must not be left out.
+	it('leaves out only the failed metrics flush and what another alert reports', async () => {
+		const policy = await policyOf('alert-error-log-workflow-worker')
+		const [condition] = policy.conditions as Array<{
+			conditionMatchedLog: { filter: string }
+		}>
+		const filter = condition.conditionMatchedLog.filter
+
+		expect(filter).toContain('severity="ERROR"')
+		expect(filter.match(/^NOT .*$/gm)).toEqual([
+			'NOT (jsonPayload.msg="error during shutdown" AND jsonPayload.error:"failed to upload metrics")',
+			'NOT jsonPayload.msg="workflow needs an admin"',
+		])
 	})
 })
 

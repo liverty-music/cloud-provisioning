@@ -18,7 +18,7 @@
 //
 // Usage:
 //   node scripts/check-spot-nodeselector.ts /tmp/rendered
-//   node scripts/check-spot-nodeselector.ts /tmp/rendered/nats.yaml
+//   node scripts/check-spot-nodeselector.ts /tmp/rendered/backend-prod.yaml
 import { basename } from 'node:path'
 
 import {

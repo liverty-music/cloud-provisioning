@@ -100,9 +100,9 @@ It runs only while the kill switch is `true`, and posts to a `[manual]` Issue.
 
 ArgoCD Notifications is the only trigger. Not covered:
 
-- Application-level failures that Kubernetes health does not see: ERROR logs, JetStream
-  backlog stalls, poison messages, goroutine leaks, Web Push delivery failures. These
-  stay on the Cloud Monitoring → Slack / Google Chat path.
+- Application-level failures that Kubernetes health does not see: ERROR logs,
+  announcements that are not delivered, workflows that need an admin, goroutine leaks,
+  Web Push delivery failures. These stay on the Cloud Monitoring → Slack / Google Chat path.
 - Pulumi-managed resources (Cloud SQL, IAM, networking, Secret Manager).
 - A CronJob that has never succeeded (no custom Lua health check).
 - A container that passes readiness, runs for a while and then exits (OOM under load,
@@ -125,7 +125,7 @@ The triage job authenticates through the GitHub WIF provider as
 
 | Role | Gives | Deliberately excludes |
 |---|---|---|
-| `roles/container.viewer` | Kubernetes objects, CRDs (Applications, ScaledObjects, ExternalSecrets), events | `pods/log`, `pods/exec`, Secrets, any write |
+| `roles/container.viewer` | Kubernetes objects, CRDs (Applications, ExternalSecrets), events | `pods/log`, `pods/exec`, Secrets, any write |
 | `roles/logging.viewer` | Cloud Logging, incl. stdout/stderr of every container instance | — |
 
 Any `cloud-provisioning` workflow can impersonate this SA; that is acceptable because it

@@ -125,15 +125,6 @@ export interface PostgresComponentArgs {
 	 */
 	workflowWorkerServiceAccountEmail?: pulumi.Input<string>
 	/**
-	 * series-image-consumer GCP SA email. When provided (workload up), a
-	 * matching IAM SQL user (series-image-consumer@<project>.iam) is created so
-	 * the consumer authenticates as its OWN IAM DB user via the Cloud SQL Go
-	 * connector with Workload Identity IAM auth; it switches the series cover
-	 * after generating WebP variants. App-schema grants are applied by a
-	 * separate backend grant migration once this user exists.
-	 */
-	seriesImageConsumerServiceAccountEmail?: pulumi.Input<string>
-	/**
 	 * artist-hero-mirror GCP SA email. When provided (workload up), a matching
 	 * IAM SQL user (artist-hero-mirror@<project>.iam) is created so the daily
 	 * CronJob authenticates as its OWN IAM DB user; it reads artists and records
@@ -194,7 +185,6 @@ export class PostgresComponent extends pulumi.ComponentResource {
 			zitadelServiceAccountEmail,
 			fanApiServiceAccountEmail,
 			workflowWorkerServiceAccountEmail,
-			seriesImageConsumerServiceAccountEmail,
 			artistHeroMirrorServiceAccountEmail,
 			iamDatabaseUsers = [],
 			postgresAdminPassword,
@@ -643,26 +633,6 @@ export class PostgresComponent extends pulumi.ComponentResource {
 					'workflow-worker',
 					{
 						name: workflowWorkerIamUserName,
-						project: project.projectId,
-						instance: instance.name,
-						type: 'CLOUD_IAM_SERVICE_ACCOUNT',
-					},
-					{ parent: this, dependsOn: [instance] },
-				)
-			}
-
-			// series-image-consumer IAM SQL user — only when its SA exists. The
-			// app-schema grants are applied by a backend grant migration that must
-			// run AFTER this user exists (pulumi up precedes the grant apply).
-			if (seriesImageConsumerServiceAccountEmail) {
-				const seriesImageConsumerIamUserName = pulumi
-					.output(seriesImageConsumerServiceAccountEmail)
-					.apply((email) => email.replace('.gserviceaccount.com', ''))
-
-				new gcp.sql.User(
-					'series-image-consumer',
-					{
-						name: seriesImageConsumerIamUserName,
 						project: project.projectId,
 						instance: instance.name,
 						type: 'CLOUD_IAM_SERVICE_ACCOUNT',

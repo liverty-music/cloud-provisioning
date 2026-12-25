@@ -1,7 +1,7 @@
 # Runbook: Backend goroutine leak
 
 > **Source of truth:** this runbook covers the capability documented in
-> `specification/openspec/specs/goroutine-leak-detection/spec.md`.
+> `specification/openspec/specs/components/infrastructure/backend/process/goroutine-leak-detection/spec.md`.
 > Update this file whenever the sampler, gauge, or alert changes.
 
 ## What this detects
@@ -9,14 +9,23 @@
 Go 1.27 promoted the runtime `goroutineleak` profile to GA. It reports
 goroutines **permanently blocked on a concurrency primitive** — a channel
 operation, `sync.Mutex`, or `sync.Cond` — with no possibility of ever becoming
-runnable. Each backend workload samples the profile on a coarse interval
-(`GOROUTINE_LEAK_SAMPLE_INTERVAL`, default 2m) and publishes the count as the
-OTel gauge `backend_goroutine_leak_count`, tagged with a `workload` label.
+runnable. Each long-running backend process samples the profile on a coarse
+interval (`GOROUTINE_LEAK_SAMPLE_INTERVAL`, default 2m) and publishes the count as
+the OTel gauge `backend_goroutine_leak_count`, tagged with a `workload` label.
 
-This is the additive safety net for the **silent-wedge class** — e.g. the
-2026-07 consumer outage that wedged all event consumption for ~a week while the
-pod stayed `Running` and emitted no ERROR/poison log, so no existing signal
-fired.
+It catches a process that is stuck while its Pod stays `Running`, its health
+check answers and it logs no error.
+
+These processes sample the profile, and no setting turns it off:
+
+| Deployment | `workload` label (`TELEMETRY_SERVICE_NAME`) |
+|---|---|
+| `fan-api`, `admin-console-api`, `organizer-console-api`, `reception-api` | `liverty-music-backend` |
+| `workflow-worker` | `liverty-music-workflow-worker` |
+| `series-image-processor` | `liverty-music-series-image-processor` |
+| `identity` | `liverty-music-identity` |
+
+The CronJobs do not: they end by themselves.
 
 ## Alert
 
@@ -30,18 +39,10 @@ metric, not GMP/Prometheus) — hence a `conditionThreshold`, not a PromQL query
 
 ## Triage
 
-1. Read the `workload` label off the alert. It is the pod's
-   `TELEMETRY_SERVICE_NAME`, which is NOT the same string as the pod `app`
-   label — map it before selecting:
-
-   | `workload` label            | pod `app` label   |
-   | --------------------------- | ----------------- |
-   | `liverty-music-backend`     | `fan-api`         |
-   | `liverty-music-consumer`    | `event-consumer`  |
-
-   ```bash
-   kubectl -n backend get pods -l app=<app-label>   # e.g. app=fan-api
-   ```
+1. Find the Pod. The `workload` label names the process, except that the four API
+   servers share `liverty-music-backend`. To tell the Pods apart, open
+   `workload.googleapis.com/backend_goroutine_leak_count` in Metrics Explorer, grouped
+   by the resource label `task_id`, which is the name of the Pod.
 2. Pull a full profile with stacks from the **internal-only** pprof listener.
    It binds to `DEBUG_PORT` (default 6060) and is **not** attached to any
    Service, Gateway, or HTTPRoute, so it is unreachable from the public ingress
@@ -62,7 +63,7 @@ metric, not GMP/Prometheus) — hence a `conditionThreshold`, not a PromQL query
 ## Known blind spots (do NOT treat this alert as complete coverage)
 
 The `goroutineleak` profile cannot see every hang. It is **additive to**, not a
-replacement for, the backlog-stall and liveness signals:
+replacement for, the health checks:
 
 - **Leaks reachable only via global variables** are not reported. A goroutine
   still referenced from a package-level variable is considered reachable, so the
@@ -70,16 +71,12 @@ replacement for, the backlog-stall and liveness signals:
 - **Still-runnable goroutines** (spinning, busy-looping, or blocked on something
   that *could* unblock) are not reported — the profile only reports goroutines
   that can never make progress.
-- **NATS-internal wedges** where "NATS isn't delivering" but no Go goroutine is
-  blocked on a primitive are not reported. A stale/mis-bound durable can stop
-  consumption without parking a goroutine.
+- **The CronJobs** do not sample the profile.
+- **A `workflow-worker` that delivers nothing** without a leaked goroutine.
+  **`Announcement Not Delivered`** fires when a delivery is held up for more than 10
+  minutes, and **`Workflow Worker Not Reporting`** when no worker has reported for 10
+  minutes.
 
-For those failure modes, the complementary signals remain authoritative:
-
-- **`Consumer JetStream Backlog Stall`** (`nats_consumer_num_pending` not
-  draining for 15m) — catches consumption stalls regardless of goroutine state.
-- **Consumer `/healthz` liveness** — restarts a pod whose router has stopped or
-  whose expected durables are unbound.
-
-If a wedge is suspected but this alert is silent, escalate to those signals
-rather than assuming the process is healthy.
+If a process seems stuck but this alert is silent, do not assume that it is
+healthy: read its logs and take the goroutine profile yourself
+(`/debug/pprof/goroutine?debug=2`, as in step 2).
