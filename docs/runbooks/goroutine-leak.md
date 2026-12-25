@@ -65,8 +65,8 @@ replacement for, the health checks:
   that *could* unblock) are not reported — the profile only reports goroutines
   that can never make progress.
 - **Processes that do not sample the profile**, `workflow-worker` first of all.
-  When a worker stops delivering, the alert **`Announcement Not Delivered`** fires:
-  a delivery is held up for more than 10 minutes, or no worker has reported for 10
+  **`Announcement Not Delivered`** fires when a delivery is held up for more than 10
+  minutes, and **`Workflow Worker Not Reporting`** when no worker has reported for 10
   minutes.
 
 If a process seems stuck but this alert is silent, do not assume that it is
