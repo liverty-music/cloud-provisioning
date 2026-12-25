@@ -227,7 +227,6 @@ describe('alerts of workloads', () => {
 describe('ERROR-log alerts', () => {
 	// The backend writes at WARNING what DBOS logs when a worker stops, so an
 	// ERROR entry of the queue reader is a failure and must not be left out.
-	// @spec components/infrastructure/backend/process/structured-logging "Normal shutdown"
 	it('leaves out only the failed metrics flush and what another alert reports', async () => {
 		const policy = await policyOf('alert-error-log-workflow-worker')
 		const [condition] = policy.conditions as Array<{
