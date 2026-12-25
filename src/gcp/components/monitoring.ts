@@ -322,9 +322,8 @@ jsonPayload.reason=~"TransientErr|BackoffLimitExceeded"`,
 		// backend samples it on a coarse interval and publishes the leaked count
 		// as the OTel gauge `backend_goroutine_leak_count`, tagged with a
 		// `workload` label. It catches a process that is stuck while its health
-		// check still answers, and does NOT replace the health checks. Only the
-		// `api` image samples the profile (fan-api and the three console and
-		// reception APIs, all with the workload label `liverty-music-backend`).
+		// check still answers, and does NOT replace the health checks. The
+		// runbook goroutine-leak.md lists the processes that sample the profile.
 		//
 		// Pipeline note: the backend pushes OTLP metrics to the in-cluster
 		// otel-collector, which exports via the `googlecloud` exporter — so this
@@ -394,12 +393,12 @@ jsonPayload.reason=~"TransientErr|BackoffLimitExceeded"`,
 						'It catches a process that is stuck while its health check still answers. It does NOT replace the health checks.',
 						'',
 						'### Alert Labels',
-						'- `workload`: always `liverty-music-backend`, the `TELEMETRY_SERVICE_NAME` that `fan-api`, `admin-console-api`, `organizer-console-api` and `reception-api` share. It does not say which of them leaks; triage step 1 does.',
+						'- `workload`: the `TELEMETRY_SERVICE_NAME` of the process. `fan-api`, `admin-console-api`, `organizer-console-api` and `reception-api` share `liverty-music-backend`, so it does not say which of them leaks; triage step 1 does.',
 						'',
 						'### Known Blind Spots',
 						'- Leaks reachable only via **global variables** are not reported.',
 						'- Goroutines that remain **runnable** (spinning, not blocked on a primitive) are not reported.',
-						'- `workflow-worker`, `identity` and the CronJobs do not sample the profile. A worker that stops delivering raises `Announcement Not Delivered` instead.',
+						'- Not every process samples the profile: `docs/runbooks/goroutine-leak.md` in cloud-provisioning lists those that do. A worker that stops delivering raises `Announcement Not Delivered` or `Workflow Worker Not Reporting` as well.',
 						'',
 						'### Triage Steps',
 						'1. Find the Pod: in Metrics Explorer, open `workload.googleapis.com/backend_goroutine_leak_count` grouped by the resource label `task_id`, which is the name of the Pod.',
@@ -584,17 +583,7 @@ jsonPayload.msg="dispute opened"`,
 		// ("announcement not delivered").
 		//
 		// The worker both delivers and reports, so when no worker runs there is
-		// no value to compare. The second condition fires on that absence. It is
-		// PromQL because `absent_over_time` returns a value for as long as the
-		// gauge is missing and keeps the alert open; an alert of a
-		// `conditionAbsent` closes after `autoClose` while the worker is still
-		// down. It covers every Pod together: the gauge has one series per Pod,
-		// and the series of the old Pod ends at every rollout.
-		//
-		// Replayed on 2026-12-11..25: the longest gap was 5 minutes, so the
-		// condition never held.
-		const undeliveredAge =
-			'workload.googleapis.com/event_delivery.oldest_undelivered_age_seconds'
+		// no value to compare; Workflow Worker Not Reporting below covers that.
 		this.alertPolicies.push(
 			new gcp.monitoring.AlertPolicy(
 				'alert-announcement-undelivered',
@@ -607,7 +596,7 @@ jsonPayload.msg="dispute opened"`,
 							displayName:
 								'A delivery has been held up for more than 10 minutes',
 							conditionThreshold: {
-								filter: `metric.type="${undeliveredAge}" AND resource.type="generic_task"`,
+								filter: 'metric.type="workload.googleapis.com/event_delivery.oldest_undelivered_age_seconds" AND resource.type="generic_task"',
 								aggregations: [
 									{
 										// The schedule updates the gauge every 5 minutes.
@@ -620,15 +609,6 @@ jsonPayload.msg="dispute opened"`,
 								thresholdValue: 600,
 								duration: '0s',
 								trigger: { count: 1 },
-							},
-						},
-						{
-							displayName:
-								'No workflow-worker has reported for 10 minutes',
-							conditionPrometheusQueryLanguage: {
-								query: `absent_over_time({"${undeliveredAge}",monitored_resource="generic_task"}[10m])`,
-								duration: '0s',
-								evaluationInterval: '60s',
 							},
 						},
 					],
@@ -644,17 +624,65 @@ jsonPayload.msg="dispute opened"`,
 							'',
 							'Announcements (an Order paid, a new Concert, ...) do not reach their receivers: the emails, notifications and follow-up work behind them wait. Nothing is lost: each is delivered once `workflow-worker` can start it.',
 							'',
-							'### Which condition fired',
-							'- **A delivery has been held up for more than 10 minutes**: an announcement or one of its receivers waits, and its queue has started nothing for 10 minutes, or a worker took it that does not know its name.',
-							'- **No workflow-worker has reported for 10 minutes**: no worker runs, or its metrics do not arrive. No workflow runs either then, payments included.',
+							'An announcement or one of its receivers waits, and either its queue has started nothing for 10 minutes, or a worker took it that does not know its name.',
 							'',
 							'### Triage',
-							'1. Check the worker: `kubectl -n backend get pods -l app=workflow-worker`, then its events and logs. If it runs and only the metrics are missing, check the Pods in `otel-collector`.',
-							'2. For a held-up delivery, read the workflow-worker log line "announcement not delivered": `subject` is the event, `record_time` when it was recorded, `held_up_for` how long it has waited, and `receiver` the receiver that did not start (missing when the announcement itself did not).',
-							'3. A receiver or event the running worker does not know came from a newer or older release: deploy the backend release that has it.',
-							'4. Otherwise the queue is stuck: check the database (connections, long queries), then restart the worker with `kubectl -n backend rollout restart deploy/workflow-worker`. It takes up the waiting workflows.',
+							'1. Read the workflow-worker log line "announcement not delivered": `subject` is the event, `record_time` when it was recorded, `held_up_for` how long it has waited, and `receiver` the receiver that did not start (missing when the announcement itself did not).',
+							'2. A receiver or event the running worker does not know came from a newer or older release: deploy the backend release that has it.',
+							'3. Otherwise the queue is stuck: check the database (connections, long queries), then restart the worker with `kubectl -n backend rollout restart deploy/workflow-worker`. It takes up the waiting workflows.',
 							'',
 							'A delivery that ran and failed is reported by `Workflow Needs Admin`, not here.',
+						].join('\n'),
+						mimeType: 'text/markdown',
+					},
+				},
+				{ parent: this },
+			),
+		)
+
+		// Workflow Worker Not Reporting alert (event-delivery, requirement "A
+		// delivery that does not start is reported").
+		//
+		// It fires when the gauge of the alert above is missing. A policy of its
+		// own, because the API accepts a PromQL condition only as the single
+		// condition of a policy. It is PromQL because `absent_over_time` returns a
+		// value for as long as the gauge is missing and keeps the alert open; an
+		// alert of a `conditionAbsent` closes after `autoClose` while the worker is
+		// still down. It covers every Pod together: the gauge has one series per
+		// Pod, and the series of the old Pod ends at every rollout.
+		//
+		// Replayed on 2026-12-11..25: the longest gap was 5 minutes, so it never
+		// opens.
+		this.alertPolicies.push(
+			new gcp.monitoring.AlertPolicy(
+				'alert-workflow-worker-not-reporting',
+				{
+					displayName: 'Workflow Worker Not Reporting',
+					project: projectId,
+					combiner: 'OR',
+					conditions: [
+						{
+							displayName:
+								'No workflow-worker has reported for 10 minutes',
+							conditionPrometheusQueryLanguage: {
+								query: 'absent_over_time(workload_googleapis_com:event_delivery_oldest_undelivered_age_seconds{monitored_resource="generic_task"}[10m])',
+								duration: '0s',
+								evaluationInterval: '60s',
+							},
+						},
+					],
+					alertStrategy: { autoClose: '3600s' }, // 1 hour
+					notificationChannels,
+					documentation: {
+						content: [
+							'## Workflow Worker Not Reporting Alert',
+							'',
+							'No `workflow-worker` runs, or its metrics do not arrive. While none runs, no workflow does: announcements do not reach their receivers (emails, notifications), and the workflows of payments wait. Nothing is lost: a worker that starts again takes up the waiting workflows.',
+							'',
+							'### Triage',
+							'1. Check the worker: `kubectl -n backend get pods -l app=workflow-worker`, then `kubectl -n backend describe` and the logs of the Pod.',
+							'2. If it does not start, look for the reason: a failed release, the database, or memory.',
+							'3. If it runs and logs normally, only the metrics are missing: check the Pods in the namespace `otel-collector`.',
 						].join('\n'),
 						mimeType: 'text/markdown',
 					},
