@@ -32,7 +32,8 @@ Companion documents:
   (`liverty-music-prod` vs `liverty-music-dev`), so VPC / subnet / CIDR can be
   identical without conflict.
 - Workload composition matches dev: backend, frontend, Zitadel, ArgoCD, ESO,
-  Reloader, Atlas Operator, OTel Collector, NATS, KEDA, Image Updater.
+  Reloader, Atlas Operator, OTel Collector, Image Updater. NATS and KEDA were
+  part of it until 2026-12-25 (OpenSpec change `deliver-events-through-dbos`).
 - Blockchain ticket-purchase functionality is planned. Its phase determines
   when external security audit becomes mandatory (see Audit Timing below).
 
@@ -81,7 +82,7 @@ Companion documents:
   ingestion (kubelet, cAdvisor, kube-state-metrics) is the unavoidable cost
   floor (see decision §8).
 - **Operational fit.** The workload set (backend, frontend, Zitadel, ArgoCD,
-  ESO, Reloader, Atlas, OTel, NATS, KEDA, Image Updater) is HPA-driven and
+  ESO, Reloader, Atlas, OTel, Image Updater) is HPA-driven and
   uses no privileged DaemonSets, so the Autopilot security/restriction
   envelope is comfortably met.
 

@@ -2,7 +2,7 @@
 // download that fails.
 //
 // `kustomize build --enable-helm` runs `helm pull` for every chart an overlay
-// names, and some of them (Zitadel, NATS) come from GitHub release assets. From
+// names, and some of them (Zitadel, for example) come from GitHub release assets. From
 // 2026-12-01 GitHub's release-assets host answers about 2% of those requests
 // with the non-standard status `618 jwt:expired`, which Helm reports as
 //
@@ -10,7 +10,7 @@
 //
 // The request is valid: the next one, 150 ms later, succeeds (2 failures in 96
 // `helm pull` on 16 runners; 0 in 320 `curl` requests to the same URLs). The
-// kustomizations name twelve charts, most of them release assets, so about one
+// kustomizations named twelve charts then, most of them release assets, so about one
 // `make lint-k8s` in six failed, whether its steps ran in parallel, in sequence
 // or alone (24 runs on a throwaway branch: 4 failures, every one this error).
 // Nothing in this repository causes it, and GitHub's status page showed no

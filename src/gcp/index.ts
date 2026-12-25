@@ -36,8 +36,8 @@ export interface GcpArgs {
 	environment: Environment
 	gcpConfig: GcpConfig
 	fanartTvApiKey?: pulumi.Output<string>
-	/** PostHog Cloud EU public project API key for the backend
-	 *  analytics-consumer workload. When set in ESC, stored in Secret
+	/** PostHog Cloud EU public project API key for the backend's
+	 *  product analytics. When set in ESC, stored in Secret
 	 *  Manager as `posthog-public-project-key`. The corresponding K8s
 	 *  ExternalSecret entry mounting it into `backend-secrets` as
 	 *  `POSTHOG_PROJECT_API_KEY` is added in a follow-up PR after the
@@ -79,8 +79,8 @@ export interface GcpArgs {
 	/**
 	 * Postmark Server API token — the same token Zitadel's SMTP uses. Seeds a
 	 * GSM secret (`postmark-server-token`) consumed as POSTMARK_SERVER_TOKEN by
-	 * the event-consumer, which sends the purchase confirmation email
-	 * (first-come-ticket-sales). Omitted → the consumer's no-op sender.
+	 * workflow-worker, which sends the emails (the purchase confirmation, for
+	 * example). Omitted → the worker's no-op sender.
 	 */
 	postmarkServerToken?: string
 	/** HMAC signing key Zitadel generated for the login-event Actions v2 Target
@@ -186,10 +186,6 @@ export class Gcp {
 				backendAppEmail: pulumi.Output<string>
 				/** Fan API GCP SA email (backend-app successor). */
 				fanApiEmail: pulumi.Output<string>
-				/** Series Image Consumer GCP SA email — needs its OWN IAM DB user
-				 *  for the series cover cut-over (SeriesImage.Get + ReplaceCover), in
-				 *  addition to bucket-scoped storage access. */
-				seriesImageConsumerEmail: pulumi.Output<string>
 				/** Workflow Worker GCP SA email — needs its OWN IAM DB user, in
 				 *  addition to bucket-scoped storage access. */
 				workflowWorkerEmail: pulumi.Output<string>
@@ -371,13 +367,6 @@ export class Gcp {
 						{ parent: this.project },
 					)
 				: undefined
-
-		// The `series-image-consumer` image ships from the backend build into the
-		// SHARED `backend` Artifact Registry repo (as `backend/series-image-consumer`),
-		// exactly like the other backend binaries (consumer, concert-discovery,
-		// …) — the backend deploy workflow pushes all targets to one repo. No
-		// dedicated repo, prod-CI reader, or workload AR-reader binding is needed
-		// beyond what the `backend` repo already provides.
 
 		// 4.1. Cross-project AR reader for the prod CI service account.
 		//
@@ -663,7 +652,7 @@ export class Gcp {
 						: []),
 					// Postmark Server API token for the purchase confirmation email
 					// (first-come-ticket-sales). Consumed as POSTMARK_SERVER_TOKEN by
-					// the event-consumer via the `backend-secrets` ExternalSecret, whose
+					// workflow-worker via the `backend-secrets` ExternalSecret, whose
 					// entry is added only after this GSM secret exists (ESO fails the
 					// whole bundle on a missing referenced key).
 					...(postmarkServerToken
@@ -858,12 +847,8 @@ export class Gcp {
 				location: Regions.Osaka,
 				organizerConsoleApiSaEmail:
 					kubernetes.organizerConsoleApiServiceAccountEmail,
-				seriesImageProcessingSaEmails: {
-					'series-image-consumer':
-						kubernetes.seriesImageConsumerServiceAccountEmail,
-					'workflow-worker':
-						kubernetes.workflowWorkerServiceAccountEmail,
-				},
+				workflowWorkerSaEmail:
+					kubernetes.workflowWorkerServiceAccountEmail,
 				artistHeroMirrorSaEmail:
 					kubernetes.artistHeroMirrorServiceAccountEmail,
 				adminConsoleApiSaEmail:
@@ -874,8 +859,6 @@ export class Gcp {
 			this.workloadSAs = {
 				backendAppEmail: kubernetes.backendAppServiceAccountEmail,
 				fanApiEmail: kubernetes.fanApiServiceAccountEmail,
-				seriesImageConsumerEmail:
-					kubernetes.seriesImageConsumerServiceAccountEmail,
 				workflowWorkerEmail:
 					kubernetes.workflowWorkerServiceAccountEmail,
 				artistHeroMirrorEmail:
@@ -920,8 +903,6 @@ export class Gcp {
 			receptionServiceAccountEmail: this.workloadSAs?.receptionApiEmail,
 			zitadelServiceAccountEmail: this.workloadSAs?.zitadelEmail,
 			fanApiServiceAccountEmail: this.workloadSAs?.fanApiEmail,
-			seriesImageConsumerServiceAccountEmail:
-				this.workloadSAs?.seriesImageConsumerEmail,
 			workflowWorkerServiceAccountEmail:
 				this.workloadSAs?.workflowWorkerEmail,
 			artistHeroMirrorServiceAccountEmail:

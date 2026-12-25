@@ -29,9 +29,8 @@ const gcpConfig = config.requireObject('gcp') as GcpConfig
 const fanartTvApiKey = config.getSecret('fanartTvApiKey')
 // PostHog Cloud EU public project API key, sourced via `esc env set
 // liverty-music/<env> pulumiConfig.posthogProjectApiKey "phc_..." --secret`.
-// Conditionally seeds a GSM secret read by the backend analytics-consumer
-// via ESO. When unset, the backend's nil-client mode logs and acks each
-// USER.created event without forwarding (local-dev convention).
+// Conditionally seeds a GSM secret read by the backend via ESO. When unset, the
+// backend reports no product analytics (local-dev convention).
 const posthogProjectApiKey = config.getSecret('posthogProjectApiKey')
 // Gemini API direct backend key for the concert searcher workload. REQUIRED
 // post-#303: the two-step grounded-extract pipeline needs URLContext +
