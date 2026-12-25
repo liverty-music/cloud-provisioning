@@ -50,6 +50,10 @@ metadata:
 apiVersion: v1
 kind: Namespace
 metadata:
+  # Holds only the volume of the NATS that is gone. Removing this entry deletes
+  # the volume for good: ArgoCD prunes the namespace, and the volume's reclaim
+  # policy is Delete. OpenSpec change deliver-events-through-dbos, task 8.6,
+  # removes it once the owner approves.
   name: nats
   labels:
     name: nats
@@ -57,6 +61,7 @@ metadata:
 apiVersion: v1
 kind: Namespace
 metadata:
+  # Empty since KEDA is gone; removed together with `nats` above.
   name: keda
   labels:
     name: keda

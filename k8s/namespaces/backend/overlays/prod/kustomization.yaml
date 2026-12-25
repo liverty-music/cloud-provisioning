@@ -34,7 +34,7 @@ resources:
   # `app: server-app` never matched any pod (the server workload carried
   # `app: server`), and its `port: metrics` endpoint referenced a container port
   # that neither `server` nor `fan-api` ever exposed — so it ingested zero series
-  # and fed no AlertPolicy (all prod alerts are log-based or NATS-exporter-based).
+  # and fed no AlertPolicy.
   # Backend observability is the OTLP push model (OpenTelemetry SDK -> in-cluster
   # collector -> Cloud Monitoring), mirroring the same removal made for Zitadel.
 namespace: backend

@@ -25,6 +25,6 @@ Do not commit if `kubectl kustomize` returns an error or patches are missing.
 
 When creating or modifying Kubernetes workload manifests for `dev` environment:
 
-- **Disable non-essential sidecars**: Debug tools (e.g., nats-box), test pods, and optional sidecars should be disabled in dev overlays unless actively needed.
+- **Disable non-essential sidecars**: Debug tools, test pods, and optional sidecars should be disabled in dev overlays unless actively needed.
 
 - **Verify before commit**: In the Kustomize dry-run, also check that no container has empty `resources: {}`, all workloads have `gke-spot: "true"` nodeSelector, and no unnecessary Pods are rendered.

@@ -22,11 +22,8 @@ configs:
     # applied. The flag was added for the zitadel overlays, which use
     # `valuesFile: ../../base/values.yaml` for shared Helm chart values
     # (see `k8s/namespaces/zitadel/base/kustomization.yaml` for full
-    # rationale). The prod nats overlay now relies on it too: it pulls
-    # `../../base/jetstream` and `valuesFile: ../../base/nack-values.yaml`
-    # so the JetStream CRs and NACK stay defined once. Other overlays
-    # (external-secrets, reloader, keda, atlas-operator) use no out-of-tree
-    # file references.
+    # rationale). Other overlays (external-secrets, reloader,
+    # atlas-operator) use no out-of-tree file references.
     #
     # Documented Kustomize trade-off (loss of kustomization
     # relocatability) is acceptable: no overlay in this repo is
@@ -40,10 +37,8 @@ configs:
     # autopilot.gke.io/selector-toleration on every pod template it adds a
     # spot toleration to. The key is the platform's, never ours, and it shows
     # up as a permanent diff whenever a chart renders no pod-template
-    # annotation of its own — NATS chart 2.x did exactly that
-    # (configChecksumAnnotation now defaults to false so config changes
-    # hot-reload instead of rolling the single replica). Ignore that one key
-    # for every workload kind Autopilot mutates, rather than per Application.
+    # annotation of its own. Ignore that one key for every workload kind
+    # Autopilot mutates, rather than per Application.
     # The second expression drops the whole map when nothing but that key is
     # in it: removing just the key leaves `annotations: {}` on the live side,
     # which still differs from a desired pod template with no annotations.
@@ -277,7 +272,7 @@ notifications:
     # stays Progressing forever and never turns Degraded (Argo CD
     # getAppsv1DeploymentHealth). 15m sits above the 600s default
     # progressDeadlineSeconds (so an in-flight rollout failure is reported once,
-    # by on-health-degraded), Spot preemption recovery and KEDA 0→1 scale-up.
+    # by on-health-degraded) and Spot preemption recovery.
     trigger.on-health-progressing-stuck: |
       - description: Application health has been Progressing for 15 minutes
         send:
