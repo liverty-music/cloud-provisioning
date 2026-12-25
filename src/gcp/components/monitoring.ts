@@ -322,9 +322,8 @@ jsonPayload.reason=~"TransientErr|BackoffLimitExceeded"`,
 		// backend samples it on a coarse interval and publishes the leaked count
 		// as the OTel gauge `backend_goroutine_leak_count`, tagged with a
 		// `workload` label. It catches a process that is stuck while its health
-		// check still answers, and does NOT replace the health checks. Only the
-		// `api` image samples the profile (fan-api and the three console and
-		// reception APIs, all with the workload label `liverty-music-backend`).
+		// check still answers, and does NOT replace the health checks. The
+		// runbook goroutine-leak.md lists the processes that sample the profile.
 		//
 		// Pipeline note: the backend pushes OTLP metrics to the in-cluster
 		// otel-collector, which exports via the `googlecloud` exporter — so this
@@ -394,12 +393,12 @@ jsonPayload.reason=~"TransientErr|BackoffLimitExceeded"`,
 						'It catches a process that is stuck while its health check still answers. It does NOT replace the health checks.',
 						'',
 						'### Alert Labels',
-						'- `workload`: always `liverty-music-backend`, the `TELEMETRY_SERVICE_NAME` that `fan-api`, `admin-console-api`, `organizer-console-api` and `reception-api` share. It does not say which of them leaks; triage step 1 does.',
+						'- `workload`: the `TELEMETRY_SERVICE_NAME` of the process. `fan-api`, `admin-console-api`, `organizer-console-api` and `reception-api` share `liverty-music-backend`, so it does not say which of them leaks; triage step 1 does.',
 						'',
 						'### Known Blind Spots',
 						'- Leaks reachable only via **global variables** are not reported.',
 						'- Goroutines that remain **runnable** (spinning, not blocked on a primitive) are not reported.',
-						'- `workflow-worker`, `identity` and the CronJobs do not sample the profile. A worker that stops delivering raises `Announcement Not Delivered` or `Workflow Worker Not Reporting` instead.',
+						'- Not every process samples the profile: `docs/runbooks/goroutine-leak.md` in cloud-provisioning lists those that do. A worker that stops delivering raises `Announcement Not Delivered` or `Workflow Worker Not Reporting` as well.',
 						'',
 						'### Triage Steps',
 						'1. Find the Pod: in Metrics Explorer, open `workload.googleapis.com/backend_goroutine_leak_count` grouped by the resource label `task_id`, which is the name of the Pod.',
