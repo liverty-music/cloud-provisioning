@@ -69,8 +69,7 @@ Batch independent reads into one turn (several tool calls at once): the run stop
    - `kubectl describe <kind>/<name> -n <ns>` (look at conditions, `Last State`, `Reason`,
      exit codes, `OOMKilled`, image pull errors, probe failures, scheduling failures)
    - `kubectl events --for <kind>/<name> -n <ns>` or `kubectl get events -n <ns> --sort-by=.lastTimestamp`
-   - For KEDA / ESO resources: `kubectl describe scaledobject <name> -n <ns>`,
-     `kubectl describe externalsecret <name> -n <ns>`.
+   - For ESO resources: `kubectl describe externalsecret <name> -n <ns>`.
 3. **Container logs (Cloud Logging).** Logs of crashed containers survive there even after
    the Pod is gone:
    ```
@@ -100,7 +99,7 @@ Runbooks live in `docs/runbooks/`; read them, do not copy them into the report.
 | `gateway` | `gateway` | `docs/GATEWAY_OPERATIONS.md` |
 | `argocd` | `argocd` | `docs/runbooks/incident-triage.md`, `k8s/namespaces/argocd/README.md` |
 | `core`, `external-secrets` | cluster-wide, `external-secrets` | `docs/runbooks/incident-triage.md` (ESO section) |
-| `atlas-operator`, `keda`, `nats`, `otel-collector`, `reloader`, `namespaces` | same as app | none — rely on the investigation order |
+| `atlas-operator`, `otel-collector`, `reloader`, `namespaces` | same as app | none — rely on the investigation order |
 
 For any Application: `docs/runbooks/prod-cluster-credentials.md` describes how an operator
 gets `kubectl` access to follow up on your suggestions.

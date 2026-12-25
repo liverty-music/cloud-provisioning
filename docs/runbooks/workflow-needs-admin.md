@@ -130,6 +130,27 @@ closes.
   kubectl exec deploy/workflow-worker -n backend -- /worker workflow delete <workflow_id>
   ```
 
+## Deliveries of an announcement
+
+When something happened (an Order was paid, a Concert was added), the workflow
+`deliver-announcement` starts one workflow for each receiver of that event. A
+receiver does one follow-up, such as sending the confirmation email.
+
+| `workflow_name` | Workflow id | What did not happen |
+|---|---|---|
+| `deliver-announcement` | `deliver-announcement:<announcement>` | None or only some of the receivers started |
+| `receive:<receiver>` | `receive:<receiver>:<announcement>` | The follow-up of this one receiver; the other receivers are not affected |
+
+Resolve it as in [section 3](#3-resolve-it): fix the cause, then `fork` one in
+`ERROR` from the failed step, or `resume` one that is `CANCELLED`. Both are safe
+to repeat: a receiver that acts twice on one announcement has its effect once. A
+delivery is `CANCELLED` when it still fails 7 days after it started, and
+`receive:process-series-image` after 1 hour. Delete it instead when the follow-up
+is no longer useful, for example a reminder of a Concert that is over.
+
+A delivery that waits and has not started is not in this list. The alert
+**Announcement Not Delivered** reports it, and its text says what to check.
+
 ## Disputes and payouts
 
 These cases come from OpenSpec change `contest-disputes-and-serialize-payouts`.
@@ -301,4 +322,6 @@ refuses the refund to the fan who listed the Ticket. Wait for the dispute to clo
 
 OpenSpec change `introduce-durable-workflows` (capability
 `components/infrastructure/backend/process/durable-workflows`). The workflow
-rules for code are in `backend/AGENTS.md`, "Durable workflows".
+rules for code are in `backend/AGENTS.md`, "Durable workflows". Deliveries come
+from `deliver-events-through-dbos` (capability
+`components/infrastructure/backend/process/event-delivery`).
