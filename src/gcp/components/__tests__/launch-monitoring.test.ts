@@ -112,6 +112,23 @@ function expectUptimeAlert(key: string, host: string, path: string) {
 	expect(threshold.duration).toBe('300s')
 }
 
+// The Monitoring API answers 400 to a policy that has a PromQL condition and
+// another one, and a preview does not show it.
+it('has no other condition in a policy with a PromQL condition', () => {
+	const promql = [...resources.entries()].filter(([, found]) =>
+		found.conditions?.some?.(
+			(condition: Inputs) => condition.conditionPrometheusQueryLanguage,
+		),
+	)
+
+	expect(promql.length).toBeGreaterThan(0)
+	expect(
+		promql
+			.filter(([, found]) => found.conditions.length > 1)
+			.map(([name]) => name),
+	).toEqual([])
+})
+
 describe('external checks', () => {
 	// @spec components/infrastructure/fan/web/global/page-delivery "Top page unreachable"
 	it('alerts when the top page fails from 2 or more regions', () => {
