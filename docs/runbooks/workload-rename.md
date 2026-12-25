@@ -17,7 +17,8 @@ External hostnames NEVER change during a rename.
 ## Naming convention (quick reference)
 
 `<audience>-<tier>` — `audience ∈ {fan, admin-console, organizer-console}`,
-`tier ∈ {web, api, event-consumer}`.
+`tier ∈ {web, api}`. A process that serves no audience is named after what it
+does (`workflow-worker`, `identity`).
 
 | Concern | Name pattern |
 |---|---|
@@ -38,7 +39,7 @@ External hostnames NEVER change during a rename.
 |---|---|---|
 | `web-app` | `fan-web` | frontend |
 | `server-app` | `fan-api` | backend |
-| `consumer-app` | `event-consumer` | worker |
+| `consumer-app` | `event-consumer` (removed on 2026-12-24) | worker |
 | `admin-app` | `admin-console-web` | frontend |
 | `admin-console-api` | `admin-console-api` (already conforms) | backend |
 | `organizer-app` | `organizer-console-web` | frontend |
@@ -84,7 +85,7 @@ Stand up the new-named GCP identities alongside the old (old stays live):
 
 Add new-named Deployment / Service (`<stem>-svc`) / ServiceAccount / HTTPRoute
 (`<stem>-route`) / HealthCheckPolicy (`<stem>-policy`) / ConfigMap (`<stem>-config`) /
-ExternalSecret (`<stem>-secrets`) / ScaledObject / PodMonitoring **alongside** the
+ExternalSecret (`<stem>-secrets`) / PodMonitoring **alongside** the
 old. Set the new `DATABASE_USER=<stem>@<project>.iam` where applicable. Let ArgoCD
 sync. The renamed canonical names MUST be present in the rendered tree before prod
 ArgoCD picks them up.
@@ -94,8 +95,7 @@ ArgoCD picks them up.
 Repoint each HTTPRoute (hostname unchanged) + `DATABASE_USER` + secret refs +
 monitoring `app.kubernetes.io/name` labels to the new workload. Update the frontend
 `verify-bundle-isolation` allowlist in lockstep. Verify: HTTP 200 on the (unchanged)
-hostname + DB connect + Zitadel JWT auth + bundle isolation + HPA `currentMetrics`
-not `<unknown>` for workers.
+hostname + DB connect + Zitadel JWT auth + bundle isolation.
 
 ### 5. Delete-old
 
@@ -109,10 +109,6 @@ Until step 5, the old-named resources are still live and traffic-detached but in
 
 ## Resource-class specifics
 
-- **JetStream worker (`consumer-app` → `event-consumer`)** — rename only the
-  Deployment / Service / ScaledObject / image. **Keep the JetStream durable names
-  unchanged** — renaming durables wedges consumers. Verify HPA `currentMetrics` is
-  not `<unknown>` and events still drain.
 - **Monitoring** — PromQL / dashboards / AlertPolicies keyed on the old workload name
   go blind after cutover. Update them in the same change and verify metrics resolve.
 - **AR image repos** — prod pin / immutable-tag retag / bump-prod-pin dispatch list

@@ -25,15 +25,11 @@ export interface ObjectStorageArgs {
 	 *  not project-level): it writes to the served bucket and signs the V4
 	 *  upload URL for the internal bucket. */
 	organizerConsoleApiSaEmail: pulumi.Input<string>
-	/** GCP Service Account emails of the workloads that process series images
-	 *  (series image consumer, workflow worker), keyed by a stable label used in
-	 *  the IAM binding logical names. Each receives
-	 *  `roles/storage.objectAdmin` bucket-scoped on BOTH the internal bucket
-	 *  (to read uploaded originals) and the served bucket (to write processed
-	 *  variants under `cdn/{org}/{id}/{variant}.webp`). The key is part of
-	 *  the binding logical names, so adding or removing one entry leaves the
-	 *  others' URNs unchanged. */
-	seriesImageProcessingSaEmails: Record<string, pulumi.Input<string>>
+	/** GCP Service Account email of workflow-worker, which processes series
+	 *  images. Receives `roles/storage.objectAdmin` bucket-scoped on BOTH the
+	 *  internal bucket (to read uploaded originals) and the served bucket (to
+	 *  write processed variants under `cdn/{org}/{id}/{variant}.webp`). */
+	workflowWorkerSaEmail: pulumi.Input<string>
 	/** GCP Service Account email of the artist-hero-mirror CronJob. Receives
 	 *  `roles/storage.objectAdmin` bucket-scoped on the SERVED bucket only (it
 	 *  writes and deletes `cdn/artists/{artist_id}/{image_id}/{width}.webp`);
@@ -119,7 +115,7 @@ export class ObjectStorageComponent extends pulumi.ComponentResource {
 			environment,
 			location,
 			organizerConsoleApiSaEmail,
-			seriesImageProcessingSaEmails,
+			workflowWorkerSaEmail,
 			artistHeroMirrorSaEmail,
 			adminConsoleApiSaEmail,
 			cloudflareConfig,
@@ -185,8 +181,8 @@ export class ObjectStorageComponent extends pulumi.ComponentResource {
 				project: project.projectId,
 				location,
 				uniformBucketLevelAccess: true,
-				// Originals are read right after upload by the series image
-				// consumer; Nearline/Coldline would add retrieval fees.
+				// Originals are read right after upload by
+				// workflow-worker; Nearline/Coldline would add retrieval fees.
 				storageClass: 'STANDARD',
 				softDeletePolicy: {
 					retentionDurationSeconds: 0,
@@ -221,28 +217,24 @@ export class ObjectStorageComponent extends pulumi.ComponentResource {
 		// from the internal bucket and writes processed variants to the served
 		// bucket. `objectAdmin` so it can also delete a processed original.
 		// Bucket-scoped only; no project-level storage role.
-		for (const [key, email] of Object.entries(
-			seriesImageProcessingSaEmails,
-		)) {
-			new gcp.storage.BucketIAMMember(
-				`object-storage-internal-${key}-write`,
-				{
-					bucket: internalBucket.name,
-					role: Roles.Storage.ObjectAdmin,
-					member: pulumi.interpolate`serviceAccount:${email}`,
-				},
-				{ parent: this },
-			)
-			new gcp.storage.BucketIAMMember(
-				`object-storage-${key}-write`,
-				{
-					bucket: bucket.name,
-					role: Roles.Storage.ObjectAdmin,
-					member: pulumi.interpolate`serviceAccount:${email}`,
-				},
-				{ parent: this },
-			)
-		}
+		new gcp.storage.BucketIAMMember(
+			'object-storage-internal-workflow-worker-write',
+			{
+				bucket: internalBucket.name,
+				role: Roles.Storage.ObjectAdmin,
+				member: pulumi.interpolate`serviceAccount:${workflowWorkerSaEmail}`,
+			},
+			{ parent: this },
+		)
+		new gcp.storage.BucketIAMMember(
+			'object-storage-workflow-worker-write',
+			{
+				bucket: bucket.name,
+				role: Roles.Storage.ObjectAdmin,
+				member: pulumi.interpolate`serviceAccount:${workflowWorkerSaEmail}`,
+			},
+			{ parent: this },
+		)
 
 		// artist-hero-mirror read/write on the SERVED bucket only: it writes the
 		// hero copies and deletes the ones of a replaced or withdrawn image. It

@@ -44,7 +44,7 @@ Last updated: 2026-05-13.
 | **Cloud DNS private zone count** | 2 (`asia-northeast2.sql.goog` for Cloud SQL PSC, `googleapis.com` for Private Google Access) | 2 (same as dev) | n/a | ✅ Mutable; Cloud DNS retained for private/internal zones where Cloudflare has no equivalent |
 | **Certificate Manager hostnames** | `dev.liverty-music.app`, `api.dev.liverty-music.app`, `auth.dev.liverty-music.app` (all ACME DNS-01 challenges hosted in Cloudflare) | `liverty-music.app` (apex), `api.liverty-music.app`, `auth.liverty-music.app` (all ACME DNS-01 challenges hosted in Cloudflare) | n/a | ❌ Certificate `domains` field is immutable; replace requires new cert. Apex cert added by `consolidate-public-dns-on-cloudflare`. |
 | **API Gateway static IP** | One shared global IP for all dev hostnames | One shared global IP for all prod hostnames | n/a | ✅ Mutable, but Gateway listener pins to it |
-| **ArgoCD Applications set** | Full set (argocd / core / external-secrets / reloader / atlas-operator / nats / keda / otel-collector / image-updater / backend / backend-migrations / frontend / gateway / zitadel) | Same full set (parity per resolved Q4 in proposal) | n/a | ✅ Mutable (add or remove yaml files in `argocd-apps/prod/`) |
+| **ArgoCD Applications set** | Full set (argocd / core / external-secrets / reloader / atlas-operator / otel-collector / image-updater / backend / backend-migrations / frontend / gateway / zitadel) | Same full set (parity per resolved Q4 in proposal) | n/a | ✅ Mutable (add or remove yaml files in `argocd-apps/prod/`) |
 | **Pulumi deploy trigger** | Auto-deploy on merge to `main` (Pulumi Cloud) | Manual trigger only via Pulumi Cloud console | Per `deployment-infrastructure` spec | ⚠️ Stack-level policy, deliberate |
 | **GCP cost guardrails** | None: dev ESC sets neither `billingAlertEmail` nor `quotaContactEmail` | Project budget alert, Places API per-day quotas and the Gemini API spend cap, set by hand (`docs/runbooks/paid-api-limits.md`) | n/a | ✅ Mutable |
 | **Places API enablement** | `places.googleapis.com` enabled (`kubernetes.ts`, unconditional) | Same, capped by per-day quotas | n/a | n/a — enabled both sides |
@@ -64,8 +64,6 @@ Where the base manifest is sufficient for prod, no overlay is needed.
 | `external-secrets` | ✅ | (audit pending) | Helm-chart based; check helm values per env |
 | `reloader` | ✅ | (audit pending) | Single-file overlay; likely env-trivial |
 | `atlas-operator` | ✅ | (audit pending) | Helm-based |
-| `nats` | ✅ | (audit pending) | StatefulSet; replica counts may differ |
-| `keda` | ✅ | (audit pending) | Helm-based |
 | `otel-collector` | ✅ | (audit pending) | OTLP exporter endpoint may differ |
 | `backend` | ✅ | (audit pending) | Hostnames + ConfigMap values change for prod |
 | `frontend` | ✅ | (audit pending) | Hostname changes |

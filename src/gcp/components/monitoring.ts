@@ -49,7 +49,6 @@ export interface MonitoringComponentArgs {
 export class MonitoringComponent extends pulumi.ComponentResource {
 	public readonly alertPolicies: gcp.monitoring.AlertPolicy[]
 	public readonly atlasMigrationAlertPolicy: gcp.monitoring.AlertPolicy
-	public readonly consumerBacklogAlertPolicy: gcp.monitoring.AlertPolicy
 	public readonly goroutineLeakAlertPolicy: gcp.monitoring.AlertPolicy
 	public readonly clusterSecretStoreNotReadyAlertPolicy: gcp.monitoring.AlertPolicy
 	public readonly externalSecretNotReadyAlertPolicy: gcp.monitoring.AlertPolicy
@@ -112,10 +111,9 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 		this.notificationChannels = notificationChannels
 
 		// Log-Based Alert Policies (one per workload)
-		// appLabel MUST match each workload's live `app` pod label. Renamed by
-		// unify-workload-naming: server->fan-api, consumer->event-consumer (the
-		// cronjob labels are unchanged). A stale appLabel silently orphans the
-		// per-workload ERROR-log alert (the log filter matches no pod).
+		// appLabel MUST match each workload's live `app` pod label. A stale
+		// appLabel silently orphans the per-workload ERROR-log alert (the log
+		// filter matches no pod).
 		//
 		// Coverage rule: every `app` label of a Deployment or CronJob under
 		// k8s/namespaces/backend/base needs exactly one entry here. A new
@@ -159,7 +157,6 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 				displayName: 'MusicBrainz Import',
 				appLabel: 'musicbrainz-import',
 			},
-			{ displayName: 'Event Consumer', appLabel: 'event-consumer' },
 			{
 				displayName: 'Concert Discovery',
 				appLabel: 'concert-discovery',
@@ -173,15 +170,6 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 			{
 				displayName: 'Venue Coordinates Refresh',
 				appLabel: 'venue-coordinates-refresh',
-			},
-			// series-image-consumer logs ERROR only for genuine system failures (GCS/DB
-			// write, libvips-internal); invalid/unsafe uploads are user error and
-			// log WARN, so this alert stays incident-only. Queue backlog for its
-			// `process-series-image` durable is already covered by the unfiltered
-			// Consumer JetStream Backlog Stall policy below.
-			{
-				displayName: 'Series Image Consumer',
-				appLabel: 'series-image-consumer',
 			},
 			// series-image-processor answers an unusable image with InvalidArgument,
 			// which is no error of the process, so an ERROR line is a failure of
@@ -201,7 +189,7 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 
 		// Lines that reach ERROR severity on a healthy run, shared by every
 		// workload (measured in prod logs 2026-11-11..25):
-		// - On every rollout the API and consumer Pods log "error during
+		// - On every rollout the API and worker Pods log "error during
 		//   shutdown" because the final metrics flush reaches an otel-collector
 		//   that is already gone.
 		// - When a Pod running DBOS shuts down, DBOS cancels its queue runner's
@@ -267,67 +255,6 @@ ${noiseFilter}${workload.excludeFilter ? `\n${workload.excludeFilter}` : ''}`,
 				),
 		)
 
-		// Poison Queue Accumulation Alert
-		// Fires when the PoisonConsumer logs an ERROR for a dead-lettered message.
-		// This is a secondary safety net: the event-consumer workload alert above
-		// also fires on any event-consumer ERROR, but this policy is scoped to
-		// poison queue events specifically to aid triage.
-		const poisonQueueAlertPolicy = new gcp.monitoring.AlertPolicy(
-			'alert-poison-queue-message',
-			{
-				displayName: 'Event Consumer Poison Queue Message',
-				project: projectId,
-				combiner: 'OR',
-				conditions: [
-					{
-						displayName: 'Message routed to poison queue',
-						conditionMatchedLog: {
-							filter: pulumi.interpolate`resource.type="k8s_container"
-resource.labels.project_id="${projectId}"
-resource.labels.location="${clusterLocation}"
-resource.labels.cluster_name="${clusterName}"
-resource.labels.namespace_name="backend"
-labels.k8s-pod/app="event-consumer"
-severity="ERROR"
-jsonPayload.msg="message routed to poison queue"`,
-							labelExtractors: {
-								topic: 'EXTRACT(jsonPayload.topic)',
-								uuid: 'EXTRACT(jsonPayload.uuid)',
-							},
-						},
-					},
-				],
-				alertStrategy: {
-					notificationRateLimit: {
-						period: '43200s', // 12 hours
-					},
-					autoClose: '3600s', // 1 hour
-				},
-				notificationChannels,
-				documentation: {
-					content: [
-						'## Consumer Poison Queue Message Alert',
-						'',
-						'A message was routed to the NATS Poison Queue after exhausting all Watermill retries.',
-						'This means a consumer handler failed permanently for this message.',
-						'',
-						'### Alert Labels',
-						'- `topic`: The original NATS subject the message was published to',
-						'- `uuid`: The Watermill message UUID for correlation in Cloud Logging',
-						'',
-						'### Triage Steps',
-						"1. Find the original handler failure: search Cloud Logging for the message `uuid` to find earlier ERROR/WARN logs from that message's processing",
-						'2. Check the `topic` label to identify which handler failed (e.g., `USER.created` → email verification)',
-						'3. Investigate the root cause (external API outage, misconfiguration, bad message payload)',
-						'4. If the message needs to be re-processed, use `nats stream get POISON <seq>` to inspect and manually republish to the original topic',
-					].join('\n'),
-					mimeType: 'text/markdown',
-				},
-			},
-			{ parent: this },
-		)
-		this.alertPolicies.push(poisonQueueAlertPolicy)
-
 		// The Checkout Needs Operator alert is gone: it matched a log line the
 		// fan-api sweepers wrote, and those were removed on 2026-11-03 (backend
 		// efd505e0). A first-come purchase that took money without issuing tickets
@@ -387,85 +314,6 @@ jsonPayload.reason=~"TransientErr|BackoffLimitExceeded"`,
 			{ parent: this },
 		)
 
-		// JetStream Consumer Backlog Stall Alert.
-		//
-		// The 2026-07 incident wedged ALL event consumption for ~1 week
-		// undetected: a mis-configured durable stopped consumption while the pod
-		// stayed Running and emitted no ERROR/poison, so neither the Consumer
-		// ERROR Log nor the Poison Queue alert could fire. Consumer backlog
-		// (num_pending) is the one signal independent of logs, scraped from the
-		// prometheus-nats-exporter sidecar via GMP (see the nats prod overlay
-		// PodMonitoring `nats-jetstream-backlog`).
-		//
-		// The condition uses `min_over_time(...[15m]) > 0`: it fires only when a
-		// consumer's backlog stayed above zero for a full 15-minute window —
-		// i.e. it never drained to zero, so it is stalled. A healthy consumer
-		// (even a bursty low-traffic one) drains to zero between events, so its
-		// 15-minute minimum is zero and it does not alert. This detects a silent
-		// stall regardless of message volume without per-consumer thresholds.
-		//
-		// Metric name confirmed against the live exporter on prod nats-0: the
-		// prometheus-nats-exporter jsz collector emits `consumer_num_pending`,
-		// which the `-prefix=nats` arg prefixes to `nats_consumer_num_pending`
-		// (no `jetstream_` segment). Per-series labels include `stream_name`,
-		// `consumer_name`, and `account`. Threshold/window are tunable after
-		// baseline observation.
-		this.consumerBacklogAlertPolicy = new gcp.monitoring.AlertPolicy(
-			'alert-consumer-backlog-stall',
-			{
-				displayName: 'Consumer JetStream Backlog Stall',
-				project: projectId,
-				combiner: 'OR',
-				conditions: [
-					{
-						displayName:
-							'JetStream consumer backlog not draining for 15m',
-						conditionPrometheusQueryLanguage: {
-							query: 'min_over_time(nats_consumer_num_pending[15m]) > 0',
-							duration: '300s', // sustain 5m beyond the 15m window
-							evaluationInterval: '60s',
-							// Allow the policy to deploy before the metric has been
-							// ingested. GMP only registers nats_consumer_num_pending
-							// after the exporter is scraped at least once, so without
-							// this a `pulumi up` on a fresh cluster (or before first
-							// scrape) fails metric-existence validation and aborts.
-							disableMetricValidation: true,
-						},
-					},
-				],
-				alertStrategy: {
-					// No notificationRateLimit: the GCP API rejects it on
-					// non-log-based (metric/PromQL) policies ("only log-based
-					// alert policies may specify a notification rate limit").
-					// The sustained 15m+5m condition already prevents flapping.
-					autoClose: '3600s', // 1 hour
-				},
-				notificationChannels,
-				documentation: {
-					content: [
-						'## Consumer JetStream Backlog Stall Alert',
-						'',
-						'A backend JetStream consumer stopped draining its backlog: `num_pending` stayed above zero for a full 15-minute window. Events are being published but not consumed.',
-						'',
-						'This is the safety net for the 2026-07 silent-outage class: it fires on backlog metrics alone, independent of ERROR logs or poison messages.',
-						'',
-						'### Alert Labels',
-						'- `stream_name` / `consumer_name`: the affected JetStream stream and durable',
-						'- `account`: the NATS account (usually `$G`)',
-						'',
-						'### Triage Steps',
-						'1. Check the event-consumer pod: `kubectl -n backend get pods -l app=event-consumer` — is it Running, CrashLooping, or restarting?',
-						'2. Check `/healthz` liveness: a wedged router / unbound durable now reports unhealthy and should have restarted the pod',
-						'3. Inspect the durable: port-forward `nats:4222` and run `nats consumer info <STREAM> <CONSUMER>` — check `push_bound=true` and the delivery/deliver-group config for drift',
-						'4. If a durable is mis-configured (stale deliver group / policy), the startup reconciliation should recreate it on the next restart; force a restart with `kubectl -n backend delete pod -l app=event-consumer`',
-						'5. Recover lost events by re-publishing from the source (streams retain 7d); `DeliverNew` durables do not replay already-published messages',
-					].join('\n'),
-					mimeType: 'text/markdown',
-				},
-			},
-			{ parent: this },
-		)
-
 		// Goroutine Leak Alert.
 		//
 		// Go 1.27 promoted the runtime `goroutineleak` profile to GA: it reports
@@ -473,19 +321,18 @@ jsonPayload.reason=~"TransientErr|BackoffLimitExceeded"`,
 		// sync.Mutex, sync.Cond) with no possibility of becoming runnable. The
 		// backend samples it on a coarse interval and publishes the leaked count
 		// as the OTel gauge `backend_goroutine_leak_count`, tagged with a
-		// `workload` label. This is the additive safety net for the silent-wedge
-		// class (e.g. the 2026-07 consumer outage) that backlog-stall and
-		// liveness signals can miss — it fires on the Go-side-blocked subset that
-		// those signals don't cover, and does NOT replace them.
+		// `workload` label. It catches a process that is stuck while its health
+		// check still answers, and does NOT replace the health checks. Only the
+		// `api` image samples the profile (fan-api and the three console and
+		// reception APIs, all with the workload label `liverty-music-backend`).
 		//
 		// Pipeline note: the backend pushes OTLP metrics to the in-cluster
 		// otel-collector, which exports via the `googlecloud` exporter — so this
 		// gauge lands in Cloud Monitoring as
 		// `workload.googleapis.com/backend_goroutine_leak_count` (a standard
 		// custom metric), NOT in Google Managed Prometheus. It therefore uses a
-		// `conditionThreshold` (like the Zitadel db.pool and web-push metric
-		// alerts) rather than the PromQL condition the consumer-backlog alert
-		// uses for its GMP-scraped `nats_consumer_num_pending`. The collector's
+		// `conditionThreshold`, like the Zitadel db.pool and web-push metric
+		// alerts. The collector's
 		// drop-filter only excludes `rpc.server.*` / `http.client.*`, so this
 		// metric passes through with no collector change.
 		//
@@ -544,18 +391,18 @@ jsonPayload.reason=~"TransientErr|BackoffLimitExceeded"`,
 						'',
 						'A backend workload has one or more goroutines permanently blocked on a concurrency primitive (channel operation, `sync.Mutex`, or `sync.Cond`) with no possibility of becoming runnable — the Go 1.27 `goroutineleak` profile has reported a non-zero count sustained for a full 10-minute window.',
 						'',
-						'This is the additive safety net for the silent-wedge class (e.g. the 2026-07 consumer outage): it catches the Go-side-blocked subset that the `Consumer JetStream Backlog Stall` and liveness signals can miss. It does NOT replace them.',
+						'It catches a process that is stuck while its health check still answers. It does NOT replace the health checks.',
 						'',
 						'### Alert Labels',
-						'- `workload`: the affected workload, from the OTel gauge attribute (= the pod’s `TELEMETRY_SERVICE_NAME`): `liverty-music-backend` (the fan-api / admin binary) or `liverty-music-consumer` (the event-consumer). Note this is NOT the pod `app` label — see the mapping in triage step 1.',
+						'- `workload`: always `liverty-music-backend`, the `TELEMETRY_SERVICE_NAME` that `fan-api`, `admin-console-api`, `organizer-console-api` and `reception-api` share. It does not say which of them leaks; triage step 1 does.',
 						'',
 						'### Known Blind Spots',
 						'- Leaks reachable only via **global variables** are not reported.',
 						'- Goroutines that remain **runnable** (spinning, not blocked on a primitive) are not reported.',
-						'- NATS-internal wedges that do not block a Go goroutine on a primitive are not reported — the `Consumer JetStream Backlog Stall` alert remains the complementary signal for those.',
+						'- `workflow-worker`, `identity` and the CronJobs do not sample the profile. A worker that stops delivering raises `Announcement Not Delivered` instead.',
 						'',
 						'### Triage Steps',
-						'1. Map the `workload` label to the pod `app` label — `liverty-music-backend` → `app=fan-api`, `liverty-music-consumer` → `app=event-consumer` — then find the pod: `kubectl -n backend get pods -l app=<app-label>`.',
+						'1. Find the Pod: in Metrics Explorer, open `workload.googleapis.com/backend_goroutine_leak_count` grouped by the resource label `task_id`, which is the name of the Pod.',
 						'2. Pull a full profile with stacks from the internal pprof listener (never exposed publicly): `kubectl -n backend port-forward <pod> 6060:6060` then open `http://localhost:6060/debug/pprof/goroutineleak?debug=2` to see each leaked goroutine and its blocking stack.',
 						'3. Identify the blocking site from the stack (channel receive/send, mutex, cond) and correlate with recent deploys or a stalled dependency.',
 						'4. Restart the wedged pod to recover service while the root cause is fixed: `kubectl -n backend delete pod <pod>`.',
@@ -723,22 +570,31 @@ jsonPayload.msg="dispute opened"`,
 			),
 		)
 
-		// Undelivered announcement alert (OpenSpec change
-		// publish-events-through-outbox, requirement "An announcement that
-		// cannot be delivered is reported").
+		// Undelivered announcement alert (event-delivery, requirement "A delivery
+		// that does not start is reported").
 		//
-		// Entity behaviors record their announcements in the backend's outbox
-		// table in the transaction of the change; the forwarder in
-		// workflow-worker delivers each row to NATS JetStream and deletes it.
-		// The same `report-workflows-needing-admin` schedule sets, every 5
-		// minutes, the OTel gauge `event_delivery.oldest_undelivered_age_seconds`
-		// (0 when the outbox is empty), which lands in Cloud Monitoring as
-		// `workload.googleapis.com/event_delivery.oldest_undelivered_age_seconds`
-		// on `generic_task`, like the gauge above. An announcement still in the
-		// outbox 10 minutes after it was recorded (a broker that cannot be
-		// reached, a row no stream captures) fires it; the worker logs that
-		// announcement once with its subject and record time
+		// An entity behavior records its announcement as a DBOS workflow in the
+		// transaction of the change; workflow-worker hands it to its receivers,
+		// each a workflow of its own. The same `report-workflows-needing-admin`
+		// schedule sets, every 5 minutes, the OTel gauge
+		// `event_delivery.oldest_undelivered_age_seconds`: for how long the
+		// workflow held up the longest has waited to start, 0 when none waits. A
+		// workflow counts as held up since its queue last started one, so a long
+		// queue that keeps moving does not fire. The worker logs the announcement
 		// ("announcement not delivered").
+		//
+		// The worker both delivers and reports, so when no worker runs there is
+		// no value to compare. The second condition fires on that absence. It is
+		// PromQL because `absent_over_time` returns a value for as long as the
+		// gauge is missing and keeps the alert open; an alert of a
+		// `conditionAbsent` closes after `autoClose` while the worker is still
+		// down. It covers every Pod together: the gauge has one series per Pod,
+		// and the series of the old Pod ends at every rollout.
+		//
+		// Replayed on 2026-12-11..25: the longest gap was 5 minutes, so the
+		// condition never held.
+		const undeliveredAge =
+			'workload.googleapis.com/event_delivery.oldest_undelivered_age_seconds'
 		this.alertPolicies.push(
 			new gcp.monitoring.AlertPolicy(
 				'alert-announcement-undelivered',
@@ -749,9 +605,9 @@ jsonPayload.msg="dispute opened"`,
 					conditions: [
 						{
 							displayName:
-								'An announcement is still undelivered 10 minutes after it was recorded',
+								'A delivery has been held up for more than 10 minutes',
 							conditionThreshold: {
-								filter: 'metric.type="workload.googleapis.com/event_delivery.oldest_undelivered_age_seconds" AND resource.type="generic_task"',
+								filter: `metric.type="${undeliveredAge}" AND resource.type="generic_task"`,
 								aggregations: [
 									{
 										// The schedule updates the gauge every 5 minutes.
@@ -766,6 +622,15 @@ jsonPayload.msg="dispute opened"`,
 								trigger: { count: 1 },
 							},
 						},
+						{
+							displayName:
+								'No workflow-worker has reported for 10 minutes',
+							conditionPrometheusQueryLanguage: {
+								query: `absent_over_time({"${undeliveredAge}",monitored_resource="generic_task"}[10m])`,
+								duration: '0s',
+								evaluationInterval: '60s',
+							},
+						},
 					],
 					alertStrategy: {
 						// A gauge back under the threshold closes it at once; autoClose
@@ -777,12 +642,19 @@ jsonPayload.msg="dispute opened"`,
 						content: [
 							'## Announcement Not Delivered Alert',
 							'',
-							'An announcement recorded in the backend outbox (`watermill_events_outbox`) is still undelivered 10 minutes after it was recorded. Every later announcement waits behind it, because the forwarder reads the outbox in insertion order. Nothing is lost: it is delivered once delivery works again.',
+							'Announcements (an Order paid, a new Concert, ...) do not reach their receivers: the emails, notifications and follow-up work behind them wait. Nothing is lost: each is delivered once `workflow-worker` can start it.',
+							'',
+							'### Which condition fired',
+							'- **A delivery has been held up for more than 10 minutes**: an announcement or one of its receivers waits, and its queue has started nothing for 10 minutes, or a worker took it that does not know its name.',
+							'- **No workflow-worker has reported for 10 minutes**: no worker runs, or its metrics do not arrive. No workflow runs either then, payments included.',
 							'',
 							'### Triage',
-							'1. Read the workflow-worker log line "announcement not delivered" for the subject and record time of the oldest row.',
-							'2. Check that NATS is up and that a stream captures that subject (`USER.*`, `ORDER.*`, ...).',
-							'3. A row that can never be published (a subject no stream captures, a message over the size limit) is fixed forward: declare the stream, or record the row and delete it.',
+							'1. Check the worker: `kubectl -n backend get pods -l app=workflow-worker`, then its events and logs. If it runs and only the metrics are missing, check the Pods in `otel-collector`.',
+							'2. For a held-up delivery, read the workflow-worker log line "announcement not delivered": `subject` is the event, `record_time` when it was recorded, `held_up_for` how long it has waited, and `receiver` the receiver that did not start (missing when the announcement itself did not).',
+							'3. A receiver or event the running worker does not know came from a newer or older release: deploy the backend release that has it.',
+							'4. Otherwise the queue is stuck: check the database (connections, long queries), then restart the worker with `kubectl -n backend rollout restart deploy/workflow-worker`. It takes up the waiting workflows.',
+							'',
+							'A delivery that ran and failed is reported by `Workflow Needs Admin`, not here.',
 						].join('\n'),
 						mimeType: 'text/markdown',
 					},
@@ -806,8 +678,7 @@ jsonPayload.msg="dispute opened"`,
 		// not-ready store is exactly
 		// `clustersecretstore_status_condition{condition="Ready",status="False"} == 1`.
 		// The ESO controller pod is scraped into GMP by the `external-secrets-status`
-		// PodMonitoring (external-secrets prod overlay), the same GMP → PromQL
-		// path as the nats consumer-backlog alert above.
+		// PodMonitoring (external-secrets prod overlay) and queried with PromQL.
 		//
 		// A 10-minute sustain (`duration`) debounces the brief not-ready blips a
 		// normal controller restart / reconcile produces, while still firing
@@ -1251,8 +1122,8 @@ textPayload:"remaining connection slots"`,
 		// for "delivered", Warn for "no_subscription" / "failed") carrying
 		// `outcome` and `phase_stage` fields. This metric counts those lines,
 		// keyed by both labels so reach and failure rates stay queryable per
-		// stage in Cloud Monitoring. The delivery runs in the backend messaging
-		// consumer, so the filter is scoped to the `backend` namespace.
+		// stage in Cloud Monitoring. The delivery runs in
+		// workflow-worker, so the filter is scoped to the `backend` namespace.
 		this.salesReminderDeliveryMetric = new gcp.logging.Metric(
 			'log-metric-sales-reminder-delivery-outcomes',
 			{
@@ -1306,7 +1177,7 @@ jsonPayload.msg="sales_reminder delivery outcome"`,
 		// prod `pulumi up`. A log-based metric's descriptor is created with this
 		// resource, so it exists immediately (zero data is fine) and the threshold
 		// alerts below never hit the missing-metric failure mode. The delivery runs
-		// in the backend messaging consumer, so the filter is scoped to `backend`.
+		// in workflow-worker, so the filter is scoped to `backend`.
 		this.webPushDeliveryFailureMetric = new gcp.logging.Metric(
 			'log-metric-web-push-delivery-failures',
 			{
@@ -1398,7 +1269,7 @@ jsonPayload.msg="notification delivery failed"`,
 						'### Triage Steps',
 						'1. Break down by reason: `gcloud logging read \'resource.type="k8s_container" AND resource.labels.namespace_name="backend" AND severity="WARNING" AND jsonPayload.msg="notification delivery failed"\' --limit=50` and inspect `failure_reason` / `failure_detail`.',
 						'2. If dominated by `no_subscription`, the `Web Push Subscription Starvation` alert should also fire — clients have lost their subscriptions (see that alert).',
-						'3. If `send_error`, the web-push send path or VAPID config may be broken — check the backend `server`/`consumer` ERROR logs for the underlying send error.',
+						'3. If `send_error`, the web-push send path or VAPID config may be broken — check the `workflow-worker` ERROR logs for the underlying send error.',
 						'4. If `gone`, endpoints are being reaped normally; a spike may indicate a mass client churn event.',
 					].join('\n'),
 					mimeType: 'text/markdown',

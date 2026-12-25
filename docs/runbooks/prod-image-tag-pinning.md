@@ -166,7 +166,7 @@ pending-1, never a third) — no eviction.
 | A GitHub **Release** (the default) | the stable pin and the candidate pin | the release, as soon as ArgoCD rolls it: the pin bump is the deploy |
 | A GitHub **pre-release** (a risky release, or the owner asked to look first) | only the candidate pin | nothing yet: the release waits on the preview hostname |
 
-A pre-release moves only `fan-api-candidate` (backend) or `fan-web-candidate` (frontend). The other images of that release (workers, consumers, the other web bundles, the version label and `releaseVersion`) move when the release is promoted.
+A pre-release moves only `fan-api-candidate` (backend) or `fan-web-candidate` (frontend). The other images of that release (the workers, the other web bundles, the version label and `releaseVersion`) move when the release is promoted.
 
 ### How a fan never sees a failed request
 

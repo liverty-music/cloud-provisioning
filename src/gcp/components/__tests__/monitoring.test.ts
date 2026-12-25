@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs'
+
 import * as pulumi from '@pulumi/pulumi'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -142,6 +144,59 @@ describe('Container Crash Loop alert', () => {
 				'resource.label.container_name',
 			],
 		})
+	})
+})
+
+describe('Announcement Not Delivered alert', () => {
+	const GAUGE =
+		'workload.googleapis.com/event_delivery.oldest_undelivered_age_seconds'
+
+	it('fires when a delivery has been held up for more than 10 minutes', async () => {
+		const policy = await policyOf('alert-announcement-undelivered')
+		expect(policy.combiner).toBe('OR')
+		const condition = (policy.conditions as ThresholdCondition[])[0]
+			.conditionThreshold
+
+		expect(condition.filter).toContain(`metric.type="${GAUGE}"`)
+		expect(condition).toMatchObject({
+			comparison: 'COMPARISON_GT',
+			thresholdValue: 600,
+			duration: '0s',
+		})
+	})
+
+	// The query covers every Pod together: the gauge has one series per Pod, and
+	// the series of the old Pod ends at every rollout.
+	// @spec components/infrastructure/backend/process/event-delivery "Workflow worker stopped"
+	it('fires when no worker has reported for 10 minutes', async () => {
+		const policy = await policyOf('alert-announcement-undelivered')
+		const conditions = policy.conditions as Array<{
+			conditionPrometheusQueryLanguage?: Record<string, unknown>
+		}>
+
+		expect(conditions).toHaveLength(2)
+		expect(conditions[1].conditionPrometheusQueryLanguage).toMatchObject({
+			query: `absent_over_time({"${GAUGE}",monitored_resource="generic_task"}[10m])`,
+			duration: '0s',
+		})
+	})
+})
+
+describe('alerts of workloads', () => {
+	// Every workload in the list exists: an alert on a removed one never fires.
+	it('declares no error alert for a workload that has no manifest', async () => {
+		await policyOf('alert-error-log-fan-api')
+		const names = [...alertPolicies.keys()]
+			.filter((name) => name.startsWith('alert-error-log-'))
+			.map((name) => name.replace('alert-error-log-', ''))
+		const base = 'k8s/namespaces/backend/base'
+		const manifests = [
+			...readdirSync(base),
+			...readdirSync(`${base}/cronjob`),
+		]
+
+		expect(names.length).toBeGreaterThan(0)
+		expect(names.filter((name) => !manifests.includes(name))).toEqual([])
 	})
 })
 
