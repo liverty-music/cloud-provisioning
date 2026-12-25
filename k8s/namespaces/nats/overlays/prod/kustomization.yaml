@@ -11,16 +11,6 @@ namespace: nats
 # JetStream consumer-backlog stall alert (see src/gcp/components/monitoring.ts).
 resources:
 - podmonitoring.yaml
-# Declarative JetStream Stream/Consumer CRs, reconciled by NACK (below). These
-# were meant to be ArgoCD-owned since declarative-jetstream-nack, but this
-# overlay never referenced them: the prod cut-over applied them with kubectl,
-# and every CR added afterwards (search-first-followed-artist,
-# deliver-notification) never reached the cluster — while the event-consumer
-# ScaledObject already referenced them, leaving it in TriggerError. Only the
-# jetstream/ directory is pulled in, not ../../base itself, because base also
-# declares its own `nats` chart and values that would collide with this
-# overlay's.
-- ../../base/jetstream
 
 helmCharts:
 - name: nats
