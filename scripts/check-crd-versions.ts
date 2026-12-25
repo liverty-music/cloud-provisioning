@@ -16,7 +16,7 @@
 //    expects, so field validation uses exactly the schema that will be
 //    installed rather than a catalog's copy.
 //
-// Kinds whose CRDs are not rendered here (Gateway API, NACK, GKE-managed CRDs)
+// Kinds whose CRDs are not rendered here (Gateway API, GKE-managed CRDs)
 // are left to kubeconform's catalog fallback.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'

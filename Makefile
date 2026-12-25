@@ -26,7 +26,7 @@ lint-ts:
 # Schema validation (kubeconform) inputs.
 # KUBERNETES_VERSION: the minor both GKE clusters run; bump with the clusters.
 # CRDS_CATALOG_REF: datreeio/CRDs-catalog pinned to a commit, used only for
-# kinds whose CRDs are not rendered here (Gateway API, NACK, GKE-managed).
+# kinds whose CRDs are not rendered here (Gateway API, GKE-managed).
 # Rendered CRDs are checked against their own served versions first by
 # scripts/check-crd-versions.ts, which is what catches an unserved apiVersion.
 # The check scripts are TypeScript run directly by Node (needs `bun install`).

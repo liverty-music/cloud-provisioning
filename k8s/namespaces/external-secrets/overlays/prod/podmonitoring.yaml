@@ -13,8 +13,7 @@
 # The `*_status_condition` gauges are the log-independent signal for this class:
 # ESO sets the current `{condition,status}` series to 1, so a not-ready store or
 # secret is `clustersecretstore_status_condition{condition="Ready",status="False"} == 1`.
-# The alert policies live in monitoring.ts (same PromQL pattern as the nats
-# consumer-backlog stall alert).
+# The alert policies live in monitoring.ts.
 #
 # Selector note: only the MAIN controller Deployment (`app.kubernetes.io/name:
 # external-secrets`) emits the store/secret status-condition metrics. The
