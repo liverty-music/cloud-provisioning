@@ -187,19 +187,13 @@ export class MonitoringComponent extends pulumi.ComponentResource {
 			},
 		]
 
-		// Lines that reach ERROR severity on a healthy run, shared by every
-		// workload (measured in prod logs 2026-11-11..25):
-		// - On every rollout the API and worker Pods log "error during
-		//   shutdown" because the final metrics flush reaches an otel-collector
-		//   that is already gone.
-		// - When a Pod running DBOS shuts down, DBOS cancels its queue runner's
-		//   context and its own logger reports the poll in flight as "Error
-		//   dequeuing workflows from queue" with a "context canceled" error
-		//   (seen 2026-11-23..28 on workflow-worker; backend#978). go-apperr's
-		//   interceptor does not see this line, so it is filtered here.
-		// All of these would page on each normal run or release.
-		const noiseFilter = `NOT (jsonPayload.msg="error during shutdown" AND jsonPayload.error:"failed to upload metrics")
-NOT (jsonPayload.msg="Error dequeuing workflows from queue" AND jsonPayload.error:"context canceled")`
+		// The line that reaches ERROR severity on a healthy run, shared by every
+		// workload (measured in prod logs 2026-11-11..25): on every rollout the API
+		// and worker Pods log "error during shutdown" because the final metrics
+		// flush reaches an otel-collector that is already gone. It would page on
+		// each release. What DBOS logs when a worker stops needs no exclusion: the
+		// backend writes it at WARNING.
+		const noiseFilter = `NOT (jsonPayload.msg="error during shutdown" AND jsonPayload.error:"failed to upload metrics")`
 
 		this.alertPolicies = workloads.map(
 			(workload) =>

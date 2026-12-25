@@ -224,6 +224,24 @@ describe('alerts of workloads', () => {
 	})
 })
 
+describe('ERROR-log alerts', () => {
+	// The backend writes at WARNING what DBOS logs when a worker stops, so an
+	// ERROR entry of the queue reader is a failure and must not be left out.
+	it('leaves out only the failed metrics flush and what another alert reports', async () => {
+		const policy = await policyOf('alert-error-log-workflow-worker')
+		const [condition] = policy.conditions as Array<{
+			conditionMatchedLog: { filter: string }
+		}>
+		const filter = condition.conditionMatchedLog.filter
+
+		expect(filter).toContain('severity="ERROR"')
+		expect(filter.match(/^NOT .*$/gm)).toEqual([
+			'NOT (jsonPayload.msg="error during shutdown" AND jsonPayload.error:"failed to upload metrics")',
+			'NOT jsonPayload.msg="workflow needs an admin"',
+		])
+	})
+})
+
 describe('Cloud SQL connection alerts', () => {
 	it('alerts on the Postgres log line for a refused connection', async () => {
 		const policy = await policyOf(
