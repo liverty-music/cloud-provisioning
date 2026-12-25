@@ -63,6 +63,24 @@ function publishableKeys(environment: string): string[] {
 	)
 }
 
+/** The ids of the Stripe objects behind the paid follow plans, by setting. */
+function followPlanIds(environment: string): [string, string][] {
+	return render(`k8s/namespaces/backend/overlays/${environment}`)
+		.filter((m) => m.kind === 'ConfigMap')
+		.flatMap((m) => Object.entries(m.data ?? {}))
+		.filter(([name]) => /^STRIPE_FOLLOW_PLAN_.*_ID$/.test(name))
+}
+
+/**
+ * The part of an account's id that Stripe repeats in the ids of its objects:
+ * `BUTW8xppf7` in `acct_1UBAdsBUTW8xppf7`, `pk_live_51UBAdsBUTW8xppf7…` and
+ * `price_1Uk3f0BUTW8xppf7…`. Stripe does not document it; it holds for every
+ * id this project has seen.
+ */
+function accountPart(publishableKey: string): string {
+	return publishableKey.replace(/^pk_(test|live)_5/, '').slice(6, 16)
+}
+
 describe.each(['prod', 'dev'])('Stripe mode of %s', (environment) => {
 	it('is declared alike by every backend workload', () => {
 		const modes = declaredModes(environment)
@@ -79,6 +97,17 @@ describe.each(['prod', 'dev'])('Stripe mode of %s', (environment) => {
 		if (environment === 'prod') expect(keys.length).toBeGreaterThan(0)
 		for (const key of keys) {
 			expect(key.startsWith(`pk_${declared}_`)).toBe(true)
+		}
+	})
+
+	it("takes the follow plan ids from the publishable key's account", () => {
+		const ids = followPlanIds(environment)
+		if (environment === 'prod') expect(ids).toHaveLength(3)
+		for (const key of publishableKeys(environment)) {
+			const foreign = ids.filter(
+				([, id]) => !id.includes(accountPart(key)),
+			)
+			expect(foreign).toEqual([])
 		}
 	})
 })
