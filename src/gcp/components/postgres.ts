@@ -2,6 +2,7 @@ import * as gcp from '@pulumi/gcp'
 import * as pulumi from '@pulumi/pulumi'
 
 import type { Environment } from '../../config.js'
+import { BACKEND_JOBS, type BackendJob, databaseRole } from '../backend-jobs.js'
 import { MAINTENANCE_WINDOW } from '../maintenance-window.js'
 import { ApiService } from '../services/api.js'
 
@@ -133,6 +134,12 @@ export interface PostgresComponentArgs {
 	 */
 	artistHeroMirrorServiceAccountEmail?: pulumi.Input<string>
 	/**
+	 * GCP Service Account email of each backend CronJob program. A matching IAM
+	 * SQL user is created for each, with the PostgreSQL role of the job.
+	 * Required when `workloadEnabled` is true.
+	 */
+	jobServiceAccountEmails?: Record<BackendJob, pulumi.Input<string>>
+	/**
 	 * Human user emails that require IAM database authentication access.
 	 */
 	iamDatabaseUsers?: string[]
@@ -186,6 +193,7 @@ export class PostgresComponent extends pulumi.ComponentResource {
 			fanApiServiceAccountEmail,
 			workflowWorkerServiceAccountEmail,
 			artistHeroMirrorServiceAccountEmail,
+			jobServiceAccountEmails,
 			iamDatabaseUsers = [],
 			postgresAdminPassword,
 		} = args
@@ -641,9 +649,9 @@ export class PostgresComponent extends pulumi.ComponentResource {
 				)
 			}
 
-			// artist-hero-mirror IAM SQL user — only when its SA exists. The
-			// app-schema grants are applied by a backend grant migration that must
-			// run AFTER this user exists (pulumi up precedes the grant apply).
+			// artist-hero-mirror IAM SQL user — only when its SA exists. It holds
+			// the `artist_hero_mirror` role, which a backend migration creates and
+			// grants; assigning a role that does not exist fails.
 			if (artistHeroMirrorServiceAccountEmail) {
 				const artistHeroMirrorIamUserName = pulumi
 					.output(artistHeroMirrorServiceAccountEmail)
@@ -656,6 +664,34 @@ export class PostgresComponent extends pulumi.ComponentResource {
 						project: project.projectId,
 						instance: instance.name,
 						type: 'CLOUD_IAM_SERVICE_ACCOUNT',
+						databaseRoles: [databaseRole('artist-hero-mirror')],
+					},
+					{ parent: this, dependsOn: [instance] },
+				)
+			}
+
+			// One IAM SQL user for each backend CronJob program, with the role of
+			// the job (OpenSpec change `grant-each-process-only-what-it-uses`). The
+			// role has to exist first: a backend migration creates it.
+			if (!jobServiceAccountEmails) {
+				throw new Error(
+					'PostgresComponent: `jobServiceAccountEmails` is required ' +
+						'when `workloadEnabled` is true.',
+				)
+			}
+			for (const job of BACKEND_JOBS) {
+				new gcp.sql.User(
+					job,
+					{
+						name: pulumi
+							.output(jobServiceAccountEmails[job])
+							.apply((email) =>
+								email.replace('.gserviceaccount.com', ''),
+							),
+						project: project.projectId,
+						instance: instance.name,
+						type: 'CLOUD_IAM_SERVICE_ACCOUNT',
+						databaseRoles: [databaseRole(job)],
 					},
 					{ parent: this, dependsOn: [instance] },
 				)

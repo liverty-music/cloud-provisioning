@@ -2,9 +2,10 @@ import * as gcp from '@pulumi/gcp'
 import * as pulumi from '@pulumi/pulumi'
 
 import type { Environment } from '../../config.js'
+import { BACKEND_JOBS, type BackendJob } from '../backend-jobs.js'
 import type { Region, RegionName } from '../region.js'
 import { ApiService, type GoogleApis } from '../services/api.js'
-import { IamService, Roles } from '../services/iam.js'
+import { type IamRole, IamService, Roles } from '../services/iam.js'
 import { provisionSecrets, type SecretConfig } from './secrets.js'
 
 export interface KubernetesComponentArgs {
@@ -74,6 +75,12 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 	 *  ObjectStorageComponent can grant it bucket-scoped storage.objectAdmin on
 	 *  the served bucket and Postgres can create its IAM SQL user. */
 	public readonly artistHeroMirrorServiceAccountEmail: pulumi.Output<string>
+	/** GCP SA email of each backend CronJob program, exposed so Postgres can
+	 *  create its IAM SQL user. */
+	public readonly jobServiceAccountEmails: Record<
+		BackendJob,
+		pulumi.Output<string>
+	>
 	public readonly otelCollectorServiceAccountEmail: pulumi.Output<string>
 	public readonly zitadelServiceAccountEmail: pulumi.Output<string>
 	/** ESO controller's GCP SA email — exposed so callers can grant per-secret accessor bindings. */
@@ -493,6 +500,44 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 			namespace,
 			this,
 		)
+
+		// 2e. One service account for each backend CronJob program, named after
+		// it (OpenSpec change `grant-each-process-only-what-it-uses`, design
+		// decision 8). The Google Cloud roles are the ones its code uses: every
+		// job connects to Cloud SQL through the Go connector with IAM auth.
+		// Images are pulled by the node SA, logs are read from stdout and
+		// telemetry goes to the collector over OTLP, so none needs a role. No
+		// job calls Vertex AI: the Gemini searches use an API key.
+		const extraJobRoles: Partial<Record<BackendJob, IamRole[]>> = {
+			// Calls the Places API and names this project for quota
+			// (X-Goog-User-Project).
+			'venue-coordinates-refresh': [
+				Roles.ServiceUsage.ServiceUsageConsumer,
+			],
+		}
+		this.jobServiceAccountEmails = Object.fromEntries(
+			BACKEND_JOBS.map((job) => {
+				const sa = iamSvc.createServiceAccount(
+					`liverty-music-${job}`,
+					job,
+					`Liverty Music ${job} Job Service Account`,
+					`CronJob ${job}; authenticates to Cloud SQL as its own IAM DB user`,
+					this,
+				)
+				iamSvc.bindProjectRoles(
+					[
+						Roles.CloudSql.Client,
+						Roles.CloudSql.InstanceUser,
+						...(extraJobRoles[job] ?? []),
+					],
+					job,
+					sa.email,
+					this,
+				)
+				iamSvc.bindKubernetesSaUser(job, sa, namespace, this)
+				return [job, sa.email]
+			}),
+		) as Record<BackendJob, pulumi.Output<string>>
 
 		// External Secrets Operator Service Account
 		// Uses pod identity (ADC): ESO controller pod authenticates directly via its own GCP SA.

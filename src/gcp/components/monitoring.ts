@@ -1069,6 +1069,66 @@ textPayload:"remaining connection slots"`,
 			)
 		this.alertPolicies.push(this.connectionSlotsExhaustedAlertPolicy)
 
+		// Refused statement (OpenSpec `backend/process/database-privileges`,
+		// requirement "A refused statement is reported"). Each backend process
+		// holds only the privileges its code uses, so a refusal is either a
+		// missing grant or a process doing something outside its work. The
+		// owner's own login (`user=<email>`) is left out: only the IAM users of
+		// service accounts end in `.iam`.
+		this.alertPolicies.push(
+			new gcp.monitoring.AlertPolicy(
+				'alert-cloudsql-permission-denied',
+				{
+					displayName: 'Cloud SQL Statement Refused',
+					project: projectId,
+					combiner: 'OR',
+					conditions: [
+						{
+							displayName:
+								'Postgres refused a statement of a service account: permission denied',
+							conditionMatchedLog: {
+								filter: pulumi.interpolate`resource.type="cloudsql_database"
+resource.labels.database_id="${cloudSqlInstance}"
+logName="projects/${projectId}/logs/cloudsql.googleapis.com%2Fpostgres.log"
+textPayload=~"user=[^, ]+[.]iam,.*ERROR:  permission denied for "`,
+								labelExtractors: {
+									db_user:
+										'REGEXP_EXTRACT(textPayload, "user=([^, ]+)")',
+									refused:
+										'REGEXP_EXTRACT(textPayload, "permission denied for ([a-z ]+ [^ ]+)")',
+								},
+							},
+						},
+					],
+					alertStrategy: {
+						notificationRateLimit: {
+							period: '300s',
+						},
+						autoClose: '3600s', // 1 hour
+					},
+					notificationChannels,
+					documentation: {
+						content: [
+							'## Cloud SQL Statement Refused',
+							'',
+							'Postgres on `postgres-osaka` refused a statement because the database user lacks the privilege. The statement failed, and so did the request, job run or workflow step that sent it.',
+							'',
+							'### Alert Labels',
+							'- `db_user`: the Cloud SQL IAM user, one per process (`fan-api@<project>.iam`, `artist-refresh@...`).',
+							'- `refused`: what was refused, for example `table settlements`.',
+							'',
+							'### What to check',
+							'1. The refused statement is the `STATEMENT:` line that follows in the same log: `gcloud logging read \'resource.type="cloudsql_database" AND textPayload:"user=<db_user>,"\' --limit=20 --freshness=1h`.',
+							'2. If the code of the process is meant to run it, a grant is missing: add it to the role of the process (`db_user` up to the `@`, with underscores) in a backend migration. The backend test of database privileges names the `GRANT`.',
+							'3. If the code is not meant to run it, treat the process as taken over: check its recent deployments and logs.',
+						].join('\n'),
+						mimeType: 'text/markdown',
+					},
+				},
+				{ parent: this },
+			),
+		)
+
 		this.numBackendsAlertPolicy = new gcp.monitoring.AlertPolicy(
 			'alert-cloudsql-num-backends',
 			{

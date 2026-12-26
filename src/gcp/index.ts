@@ -5,6 +5,7 @@ import * as tls from '@pulumi/tls'
 
 import type { CloudflareConfig } from '../cloudflare/config.js'
 import type { Environment } from '../config.js'
+import type { BackendJob } from './backend-jobs.js'
 import { AnalyticsWarehouseComponent } from './components/analytics-warehouse.js'
 import { declareBillingBudget } from './components/billing-budget.js'
 import { BillingExportComponent } from './components/billing-export.js'
@@ -193,6 +194,8 @@ export class Gcp {
 				 *  (reads artists, records the hero image id), in addition to
 				 *  bucket-scoped storage access on the served bucket. */
 				artistHeroMirrorEmail: pulumi.Output<string>
+				/** GCP SA email of each backend CronJob program. */
+				jobEmails: Record<BackendJob, pulumi.Output<string>>
 				/** Admin Console API GCP SA email. */
 				adminConsoleApiEmail: pulumi.Output<string>
 				/** Organizer Console API GCP SA email (least-privilege read-only). */
@@ -863,6 +866,7 @@ export class Gcp {
 					kubernetes.workflowWorkerServiceAccountEmail,
 				artistHeroMirrorEmail:
 					kubernetes.artistHeroMirrorServiceAccountEmail,
+				jobEmails: kubernetes.jobServiceAccountEmails,
 				adminConsoleApiEmail:
 					kubernetes.adminConsoleApiServiceAccountEmail,
 				organizerConsoleApiEmail:
@@ -907,6 +911,7 @@ export class Gcp {
 				this.workloadSAs?.workflowWorkerEmail,
 			artistHeroMirrorServiceAccountEmail:
 				this.workloadSAs?.artistHeroMirrorEmail,
+			jobServiceAccountEmails: this.workloadSAs?.jobEmails,
 			iamDatabaseUsers: cloudSqlUsers,
 			postgresAdminPassword: gcpConfig.postgresAdminPassword
 				? pulumi.secret(gcpConfig.postgresAdminPassword)
