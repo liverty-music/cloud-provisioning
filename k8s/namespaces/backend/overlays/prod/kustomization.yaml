@@ -84,7 +84,7 @@ patches:
               fieldPath: metadata.labels['app.kubernetes.io/version']
   # The mode of this environment's Stripe keys, `test` or `live`: a backend
   # process refuses to start with a key of the other mode (OpenSpec
-  # `backend/process/payment-mode`). This environment uses the `pannpers.dev sandbox` account.
+  # `backend/process/payment-mode`). This environment uses the live account `pannpers.dev`.
   # The fan web app's publishable key has to match
   # (scripts/__tests__/stripe-mode.test.ts); going live changes both together
   # (docs/runbooks/stripe-livemode-cutover.md).
@@ -95,7 +95,7 @@ patches:
         path: /spec/template/spec/containers/0/env/-
         value:
           name: STRIPE_MODE
-          value: test
+          value: live
   - target:
       kind: CronJob
     patch: |-
@@ -103,7 +103,7 @@ patches:
         path: /spec/jobTemplate/spec/template/spec/containers/0/env/-
         value:
           name: STRIPE_MODE
-          value: test
+          value: live
   - path: serviceaccount_patch.yaml
     target:
       kind: ServiceAccount
