@@ -77,8 +77,10 @@ Stand up the new-named GCP identities alongside the old (old stays live):
 
 - Point CI push targets at the new AR repos (+ the prod retag map); add the new
   repos to the `bump-prod-pin` image list.
-- Run the app-schema grant migration (grant-loop) for the new IAM DB user **before**
-  flipping `DATABASE_USER` — the new user has no grants until then.
+- **Before** flipping `DATABASE_USER`, give the new IAM DB user its database
+  role: a backend migration creates and grants the role of the new process name,
+  then `postgres.ts` assigns it with `databaseRoles`. The new user has no
+  privileges until then.
 - Cut releases to populate the new AR repos (dual-published while old is still live).
 
 ### 3. K8s create-new

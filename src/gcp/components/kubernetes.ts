@@ -62,7 +62,7 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 	public readonly fanApiServiceAccountEmail: pulumi.Output<string>
 	/** Admin Console API GCP SA email — exposed so Postgres can create its dedicated IAM SQL user. */
 	public readonly adminConsoleApiServiceAccountEmail: pulumi.Output<string>
-	/** Organizer Console API GCP SA email — least-privilege read-only backend workload; exposed so Postgres can create its dedicated IAM SQL user. */
+	/** Organizer Console API GCP SA email — exposed so Postgres can create its dedicated IAM SQL user. */
 	public readonly organizerConsoleApiServiceAccountEmail: pulumi.Output<string>
 	/** Reception API GCP SA email — the unauthenticated venue-reception backend workload; exposed so Postgres can create its dedicated IAM SQL user. */
 	public readonly receptionApiServiceAccountEmail: pulumi.Output<string>
@@ -351,20 +351,19 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 		)
 
 		// 2c. Organizer Console API Service Account (organizer-console-api)
-		// A dedicated, least-privilege backend workload serving the organizer
-		// Connect server (read-only surface: Get + ListArtists). Unlike
-		// admin-console-api it holds NO provisioner key (no GSM accessor binding
-		// below) and its Cloud SQL IAM DB user is granted SELECT-only in the app
-		// schema (see the backend grant migration), so its blast radius is a
-		// read-only view of the shared database. Its GCP project roles still mirror
-		// the shared backend binary's operational needs (the same image also boots
-		// the fan/admin listeners), including the Cloud SQL connect + IAM login pair.
+		// A dedicated backend workload serving the organizer Connect server.
+		// Unlike admin-console-api it holds NO provisioner key (no GSM accessor
+		// binding below), and its Cloud SQL IAM DB user has the database role
+		// `organizer_console_api` (postgres.ts). Its GCP project roles still
+		// mirror the shared backend binary's operational needs (the same image
+		// also boots the fan/admin listeners), including the Cloud SQL connect +
+		// IAM login pair.
 		const organizerConsoleApi = 'organizer-console-api'
 		const organizerConsoleApiSa = iamSvc.createServiceAccount(
 			`liverty-music-${organizerConsoleApi}`,
 			organizerConsoleApi,
 			'Liverty Music Organizer Console API Service Account',
-			'Least-privilege read-only backend organizer workload; authenticates to Cloud SQL as its own SELECT-only IAM DB user',
+			'Organizer console backend workload; authenticates to Cloud SQL as its own IAM DB user',
 			this,
 		)
 		this.organizerConsoleApiServiceAccountEmail =
@@ -382,8 +381,8 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 		// therefore needs BOTH `cloudSql.Client` (cloudsql.instances.connect) AND
 		// `cloudSql.InstanceUser` (instances.get + login). The remaining roles
 		// mirror the shared binary so it doesn't crash later on a missing role.
-		// Least privilege at the DB layer is enforced by the SELECT-only grant on
-		// the organizer-console-api IAM DB user, not by these project roles.
+		// Least privilege at the DB layer is enforced by the database role of the
+		// organizer-console-api IAM DB user, not by these project roles.
 		iamSvc.bindProjectRoles(
 			[
 				Roles.Logging.LogWriter,
@@ -417,9 +416,9 @@ export class KubernetesComponent extends pulumi.ComponentResource {
 		// (venue staff phones) without a sign-in. It is kept apart from
 		// organizer-console-api so the unauthenticated surface never runs with
 		// the console's database role. It holds no provisioner key, no
-		// SignBlob binding and no bucket access; its Cloud SQL IAM DB user is
-		// granted only the reception reads and writes (see the backend grant
-		// migration). See OpenSpec change `isolate-venue-reception`.
+		// SignBlob binding and no bucket access; its Cloud SQL IAM DB user has
+		// the database role `reception_api` (postgres.ts). See OpenSpec change
+		// `isolate-venue-reception`.
 		const receptionApi = 'reception-api'
 		const receptionApiSa = iamSvc.createServiceAccount(
 			`liverty-music-${receptionApi}`,

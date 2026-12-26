@@ -87,20 +87,18 @@ export interface PostgresComponentArgs {
 	 */
 	adminServiceAccountEmail?: pulumi.Input<string>
 	/**
-	 * GCP Service Account email for the least-privilege organizer-console-api
-	 * workload. When provided, a matching IAM SQL user is created so the organizer
-	 * backend (which runs the same binary and connects via the Cloud SQL Go
-	 * connector with Workload Identity IAM auth) authenticates as its OWN
-	 * read-only IAM DB user (organizer-console-api@<project>.iam). The SELECT-only
-	 * app-schema grant for this user is applied by a separate backend grant
-	 * migration. Only meaningful when `workloadEnabled` is true.
+	 * GCP Service Account email for the organizer-console-api workload. When
+	 * provided, a matching IAM SQL user is created so the organizer backend
+	 * (which runs the same binary and connects via the Cloud SQL Go connector
+	 * with Workload Identity IAM auth) authenticates as its OWN IAM DB user
+	 * (organizer-console-api@<project>.iam). Only meaningful when
+	 * `workloadEnabled` is true.
 	 */
 	organizerServiceAccountEmail?: pulumi.Input<string>
 	/**
 	 * GCP Service Account email for the reception-api workload. When provided, a
-	 * matching IAM SQL user (reception-api@<project>.iam) is created; its
-	 * reception-only app-schema grant is applied by a backend grant migration.
-	 * Only meaningful when `workloadEnabled` is true.
+	 * matching IAM SQL user (reception-api@<project>.iam) is created. Only
+	 * meaningful when `workloadEnabled` is true.
 	 */
 	receptionServiceAccountEmail?: pulumi.Input<string>
 	/**
@@ -121,16 +119,13 @@ export interface PostgresComponentArgs {
 	/**
 	 * workflow-worker GCP SA email. When provided (workload up), a matching IAM
 	 * SQL user (workflow-worker@<project>.iam) is created so the worker
-	 * authenticates as its OWN IAM DB user. App-schema and DBOS grants are
-	 * applied by a separate backend grant migration once this user exists.
+	 * authenticates as its OWN IAM DB user.
 	 */
 	workflowWorkerServiceAccountEmail?: pulumi.Input<string>
 	/**
 	 * artist-hero-mirror GCP SA email. When provided (workload up), a matching
 	 * IAM SQL user (artist-hero-mirror@<project>.iam) is created so the daily
-	 * CronJob authenticates as its OWN IAM DB user; it reads artists and records
-	 * hero_fanart_image_id. App-schema grants are applied by a separate backend
-	 * grant migration once this user exists.
+	 * CronJob authenticates as its OWN IAM DB user.
 	 */
 	artistHeroMirrorServiceAccountEmail?: pulumi.Input<string>
 	/**
@@ -493,6 +488,16 @@ export class PostgresComponent extends pulumi.ComponentResource {
 						'when `workloadEnabled` is true.',
 				)
 			}
+			// What a backend user may do in the database is decided by its role
+			// (`databaseRoles`): a backend migration creates the role of each
+			// process and grants it what the code of that process uses, so the
+			// role has to exist before the user is assigned it (OpenSpec change
+			// `grant-each-process-only-what-it-uses`).
+			//
+			// backend-app has the roles of the two jobs that start workflows and
+			// still run under it; it goes with them once their manifests name
+			// their own users (OpenSpec change
+			// `grant-each-process-only-what-it-uses`, migration plan step 3).
 			const backendApp = 'backend-app'
 			const iamUserName = pulumi
 				.output(appServiceAccountEmail)
@@ -505,6 +510,10 @@ export class PostgresComponent extends pulumi.ComponentResource {
 					project: project.projectId,
 					instance: instance.name,
 					type: 'CLOUD_IAM_SERVICE_ACCOUNT',
+					databaseRoles: [
+						databaseRole('concert-discovery'),
+						databaseRole('sales-reminders'),
+					],
 				},
 				{ parent: this, dependsOn: [instance] },
 			)
@@ -528,21 +537,19 @@ export class PostgresComponent extends pulumi.ComponentResource {
 						project: project.projectId,
 						instance: instance.name,
 						type: 'CLOUD_IAM_SERVICE_ACCOUNT',
+						databaseRoles: [databaseRole('admin-console-api')],
 					},
 					{ parent: this, dependsOn: [instance] },
 				)
 			}
 
 			// organizer-console-api IAM SQL user — only when the organizer SA
-			// exists. The least-privilege read-only organizer workload runs the same
-			// backend binary and connects through the in-process Cloud SQL Go
-			// connector with Workload Identity IAM auth, so it needs its OWN IAM DB
-			// user (organizer-console-api@<project>.iam) to log in — it must not
-			// reuse fan-api's or admin-console-api's user. The gcp.sql.User only
-			// creates the login role; the SELECT-only app-schema grant is applied by
-			// a separate backend grant migration (read-only surface). Same
-			// CLOUD_IAM_SERVICE_ACCOUNT pattern + email-minus-suffix transform as
-			// the users above.
+			// exists. The organizer workload runs the same backend binary and
+			// connects through the in-process Cloud SQL Go connector with Workload
+			// Identity IAM auth, so it needs its OWN IAM DB user
+			// (organizer-console-api@<project>.iam) to log in — it must not reuse
+			// fan-api's or admin-console-api's user. Same CLOUD_IAM_SERVICE_ACCOUNT
+			// pattern + email-minus-suffix transform as the users above.
 			if (organizerServiceAccountEmail) {
 				const organizerIamUserName = pulumi
 					.output(organizerServiceAccountEmail)
@@ -555,13 +562,14 @@ export class PostgresComponent extends pulumi.ComponentResource {
 						project: project.projectId,
 						instance: instance.name,
 						type: 'CLOUD_IAM_SERVICE_ACCOUNT',
+						databaseRoles: [databaseRole('organizer-console-api')],
 					},
 					{ parent: this, dependsOn: [instance] },
 				)
 			}
 
 			// reception-api IAM SQL user — only when the reception SA exists. Same
-			// pattern as the users above; the grant is a backend migration.
+			// pattern as the users above.
 			if (receptionServiceAccountEmail) {
 				const receptionIamUserName = pulumi
 					.output(receptionServiceAccountEmail)
@@ -574,6 +582,7 @@ export class PostgresComponent extends pulumi.ComponentResource {
 						project: project.projectId,
 						instance: instance.name,
 						type: 'CLOUD_IAM_SERVICE_ACCOUNT',
+						databaseRoles: [databaseRole('reception-api')],
 					},
 					{ parent: this, dependsOn: [instance] },
 				)
@@ -624,14 +633,13 @@ export class PostgresComponent extends pulumi.ComponentResource {
 						project: project.projectId,
 						instance: instance.name,
 						type: 'CLOUD_IAM_SERVICE_ACCOUNT',
+						databaseRoles: [databaseRole('fan-api')],
 					},
 					{ parent: this, dependsOn: [instance] },
 				)
 			}
 
-			// workflow-worker IAM SQL user — only when its SA exists. The grants are
-			// a backend migration that skips a role that does not exist, so it must
-			// run AFTER this user is created.
+			// workflow-worker IAM SQL user — only when its SA exists.
 			if (workflowWorkerServiceAccountEmail) {
 				const workflowWorkerIamUserName = pulumi
 					.output(workflowWorkerServiceAccountEmail)
@@ -644,6 +652,7 @@ export class PostgresComponent extends pulumi.ComponentResource {
 						project: project.projectId,
 						instance: instance.name,
 						type: 'CLOUD_IAM_SERVICE_ACCOUNT',
+						databaseRoles: [databaseRole('workflow-worker')],
 					},
 					{ parent: this, dependsOn: [instance] },
 				)
