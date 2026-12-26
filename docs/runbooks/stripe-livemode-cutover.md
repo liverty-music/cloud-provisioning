@@ -117,6 +117,8 @@ The backend's key must be able to charge for a plan and nothing else: no permiss
 
 ### Store them
 
+From storing the keys to the end of step 6, finish in one sitting and run no other prod `pulumi up`: in between, ESC holds the live keys while the program and the cluster still use the sandbox.
+
 Save each key to its own file that only you can read. Run the command, paste the key, press Enter, then Ctrl-D:
 
 ```bash
@@ -157,7 +159,7 @@ Delete the files:
 rm ~/stripe-secret.key ~/stripe-resources.key ~/stripe-webhook-admin.key
 ```
 
-Set that id as `liverty-music:stripeDefaultPaymentMethodConfigurationId` in `Pulumi.prod.yaml`, in a pull request of its own, and merge it: `pulumi up` runs what is on `main`.
+Set that id as `liverty-music:stripeDefaultPaymentMethodConfigurationId` in `Pulumi.prod.yaml`, in a pull request of its own. Merge it in step 5, not before: its preview fails until the live keys are in ESC, because the sandbox has no such id, and once it is merged with the sandbox keys still in ESC, every prod `pulumi up` fails too.
 
 ## 5. Replace the Stripe objects
 
@@ -169,7 +171,7 @@ The webhook endpoint is protected against replacement, so unprotect it first:
 pulumi state unprotect -s prod 'urn:pulumi:prod::liverty-music::liverty-music:stripe:Resources$stripe:index/webhookEndpoint:WebhookEndpoint::stripe-webhook-endpoint'
 ```
 
-Preview:
+Preview from the branch of the `Pulumi.prod.yaml` pull request:
 
 ```bash
 pulumi preview -s prod
@@ -187,7 +189,7 @@ The preview must show **replace** for these seven resources, and no other replac
 
 Secrets in Secret Manager also change (the backend's key and the new endpoint's signing secret). If the preview shows an update instead of a replacement for one of the seven, stop: the object would be looked up in the wrong account.
 
-Then run `pulumi up` from the [Pulumi Cloud console](https://app.pulumi.com/pannpers/liverty-music/prod/deployments).
+Then run the pull request's failed preview again, merge it, because `pulumi up` runs what is on `main`, and run `pulumi up` from the [Pulumi Cloud console](https://app.pulumi.com/pannpers/liverty-music/prod/deployments).
 
 The program declares the endpoint with `protect: true`, so the new one is protected again. Check that `protect` is `true`:
 
