@@ -198,7 +198,7 @@ export class Gcp {
 				jobEmails: Record<BackendJob, pulumi.Output<string>>
 				/** Admin Console API GCP SA email. */
 				adminConsoleApiEmail: pulumi.Output<string>
-				/** Organizer Console API GCP SA email (least-privilege read-only). */
+				/** Organizer Console API GCP SA email. */
 				organizerConsoleApiEmail: pulumi.Output<string>
 				/** Reception API GCP SA email. */
 				receptionApiEmail: pulumi.Output<string>

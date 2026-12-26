@@ -46,6 +46,11 @@ beforeAll(async () => {
 		pscEndpointIp: '10.10.10.10',
 		dnsZoneName: 'zone',
 		appServiceAccountEmail: email('backend-app'),
+		adminServiceAccountEmail: email('admin-console-api'),
+		organizerServiceAccountEmail: email('organizer-console-api'),
+		receptionServiceAccountEmail: email('reception-api'),
+		fanApiServiceAccountEmail: email('fan-api'),
+		workflowWorkerServiceAccountEmail: email('workflow-worker'),
 		artistHeroMirrorServiceAccountEmail: email('artist-hero-mirror'),
 		jobServiceAccountEmails: Object.fromEntries(
 			BACKEND_JOBS.map((job) => [job, email(job)]),
@@ -59,6 +64,11 @@ beforeAll(async () => {
 describe('database roles of the backend users', () => {
 	// @spec components/infrastructure/backend/process/database-privileges "Two scheduled jobs run"
 	it.each([
+		['fan-api', 'fan_api'],
+		['admin-console-api', 'admin_console_api'],
+		['organizer-console-api', 'organizer_console_api'],
+		['reception-api', 'reception_api'],
+		['workflow-worker', 'workflow_worker'],
 		['artist-hero-mirror', 'artist_hero_mirror'],
 		['artist-image-sync', 'artist_image_sync'],
 		['artist-refresh', 'artist_refresh'],
@@ -71,6 +81,14 @@ describe('database roles of the backend users', () => {
 	])('%s has exactly the role %s', (process, role) => {
 		expect(rolesByUser.get(`${process}@liverty-music-prod.iam`)).toEqual([
 			role,
+		])
+	})
+
+	// Until its two jobs that start workflows run under their own users.
+	it('backend-app has exactly the roles of those two jobs', () => {
+		expect(rolesByUser.get('backend-app@liverty-music-prod.iam')).toEqual([
+			'concert_discovery',
+			'sales_reminders',
 		])
 	})
 })
